@@ -216,6 +216,31 @@ struct WritingRecordingTests {
         == true)
   }
 
+  /// A recording put in inside a link parts it: the player isn't on it.
+  @Test func aRecordingInALinkIsNotOnIt() throws {
+    let url = try #require(URL(string: "https://example.com/"))
+    let edited = Edited(
+      Writing(title: "朝", body: "前リンク後", links: [BodyLink(range: 1..<4, url: url)]))
+    let handle = EditorHandle()
+    let page = HostedPage(edited.page(handle))
+    let editor = try editor(in: page)
+    editor.becomeFirstResponder()
+    editor.selectedRange = NSRange(location: 4, length: 0)
+    handle.insert(id, at: handle.caret)
+    #expect(edited.writing.body == "前リ\n\(mark)\nンク後")
+    #expect(edited.writing.links.map(\.range) == [1..<2, 5..<7])
+  }
+
+  /// What stands for something else in pasted text isn't put in.
+  @Test func anotherObjectIsNotPasted() throws {
+    let edited = Edited(Writing(title: "朝", body: "一行"))
+    let editor = try editor(in: HostedPage(edited.page(EditorHandle())))
+    let end = try #require(editor.textRange(from: editor.endOfDocument, to: editor.endOfDocument))
+    _ = editor.pasteDelegate?.textPasteConfigurationSupporting?(
+      editor, performPasteOf: NSAttributedString(string: "\(mark)字"), to: end)
+    #expect(edited.writing.body == "一行字")
+  }
+
   /// Undo goes on past a recording put in.
   @Test func undoGoesPastARecording() throws {
     let edited = Edited(Writing(title: "朝", body: "一行"))
@@ -328,7 +353,7 @@ struct WritingRecordingTests {
           id: shown, info: nil, missing: true, playing: false, position: nil, toggle: {})
       }
       .padding(24)
-      .frame(width: 402)
+      .frame(width: 320)
       .background(Color(.systemBackground))
       .environment(\.dynamicTypeSize, .accessibility5),
       as: .image(precision: 1, perceptualPrecision: 0.995, layout: .sizeThatFits))

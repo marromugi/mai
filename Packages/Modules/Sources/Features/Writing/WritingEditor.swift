@@ -308,6 +308,12 @@ struct WritingTextView: UIViewControllerRepresentable {
         return textRange
       }
       view.replace(textRange, withText: attributedString.string)
+      if attributedString.holdsARecording {
+        // The text system gives what it puts in the link around it.
+        let now = NSRange(location: start, length: attributedString.length)
+        view.textStorage.removeAttribute(.bodyLink, range: now)
+        view.textStorage.removeAttribute(.underlineStyle, range: now)
+      }
       attributedString.enumerateAttribute(
         .bodyLink, in: NSRange(location: 0, length: attributedString.length)
       ) { value, range, _ in
@@ -370,7 +376,6 @@ struct WritingTextView: UIViewControllerRepresentable {
     /// Puts the recording with `id` in at `place` in the text, or at its end without one, on a line
     /// of its own in the body, with the caret on the line after it. Undo takes it back out.
     func insert(_ id: UUID, at place: Int?, in view: PlaceholderTextView) {
-      view.unmarkText()
       let string = view.text as NSString
       let bodyStart = view.bodyStart
       let start = min(max(place ?? string.length, bodyStart), string.length)
@@ -812,13 +817,11 @@ final class PlaceholderTextView: UITextView {
   }
 
   override func paste(_ sender: Any?) {
-    guard let range = selectedTextRange, let copied = copiedWithRecordings,
-      pasteDelegate?.textPasteConfigurationSupporting?(self, performPasteOf: copied, to: range)
-        != nil
-    else {
+    guard let range = selectedTextRange, let copied = copiedWithRecordings else {
       super.paste(sender)
       return
     }
+    _ = pasteDelegate?.textPasteConfigurationSupporting?(self, performPasteOf: copied, to: range)
   }
 
   /// A recording copied alone has no text to paste, so UIKit wouldn't offer to.

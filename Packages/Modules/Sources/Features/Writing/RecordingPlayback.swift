@@ -7,15 +7,10 @@ import Observation
   private(set) var current: UUID?
   private(set) var isPlaying = false
   @ObservationIgnored private var player: AVAudioPlayer?
-  @ObservationIgnored private let finishing = Finishing()
+  @ObservationIgnored private var finishing: Finishing?
+  /// Names what plays apart from what played before it.
+  @ObservationIgnored private(set) var turn = UUID()
   @ObservationIgnored private var observers: [any NSObjectProtocol] = []
-
-  init() {
-    finishing.finished = { [weak self] ended in
-      guard let self, let player, ObjectIdentifier(player) == ended else { return }
-      stop()
-    }
-  }
 
   /// How far into the recording with `id` it is, in seconds; nil when it is neither playing nor
   /// paused.
@@ -40,6 +35,8 @@ import Observation
       try session.setCategory(.playback, mode: .default)
       try session.setActive(true)
       let player = try AVAudioPlayer(contentsOf: file)
+      let turn = UUID()
+      let finishing = Finishing { [weak self] in self?.ended(turn) }
       player.delegate = finishing
       guard player.play() else {
         recordingLogger.error("Recording \(id) didn't play.")
@@ -47,6 +44,8 @@ import Observation
         return
       }
       self.player = player
+      self.finishing = finishing
+      self.turn = turn
       current = id
       isPlaying = true
       observe()
@@ -54,6 +53,11 @@ import Observation
       recordingLogger.error("Recording \(id) didn't play: \(error)")
       AVAudioSession.deactivate()
     }
+  }
+
+  /// Ends what plays if it is still the one of `turn`, which has come to its end.
+  func ended(_ turn: UUID) {
+    if turn == self.turn { stop() }
   }
 
   func pause() {
@@ -71,6 +75,7 @@ import Observation
     guard let player else { return }
     player.stop()
     self.player = nil
+    finishing = nil
     current = nil
     isPlaying = false
     for observer in observers { NotificationCenter.default.removeObserver(observer) }
@@ -102,11 +107,14 @@ import Observation
 
   /// Hears the player's end for the playback, which is no `NSObject`.
   private final class Finishing: NSObject, AVAudioPlayerDelegate {
-    var finished: (ObjectIdentifier) -> Void = { _ in }
+    private let finished: () -> Void
+
+    init(finished: @escaping () -> Void) {
+      self.finished = finished
+    }
 
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully: Bool) {
-      let ended = ObjectIdentifier(player)
-      Task { @MainActor in finished(ended) }
+      Task { @MainActor in finished() }
     }
   }
 }

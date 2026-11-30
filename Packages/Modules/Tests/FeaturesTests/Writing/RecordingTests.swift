@@ -177,9 +177,7 @@ struct RecordingTests {
     let run = Task { await session.run() }
     try await settle { !session.levels.isEmpty }
     let keeping = Task { await session.finish() }
-    try await settle {
-      if case .recording = session.phase { false } else { true }
-    }
+    while case .recording = session.phase { await Task.yield() }
     session.discard()
     await keeping.value
     await run.value
@@ -188,7 +186,77 @@ struct RecordingTests {
       return
     }
     #expect(await store.info(session.id) == nil)
-    #expect(!FileManager.default.fileExists(atPath: store.sound(of: session.id).path))
+    #expect(try FileManager.default.contentsOfDirectory(atPath: store.directory.path).isEmpty)
+  }
+
+  /// Thrown away while keeping it fails, it is gone too.
+  @Test func discardedWhileKeepingFailsIsGone() async throws {
+    let sound = StandInRecording()
+    try Data().write(to: store.directory)
+    let session = RecordingSession(microphone: .standIn(sound), store: store) { _ in
+      Issue.record("A discarded recording was kept.")
+    }
+    let run = Task { await session.run() }
+    try await settle { !session.levels.isEmpty }
+    let keeping = Task { await session.finish() }
+    while case .recording = session.phase { await Task.yield() }
+    session.discard()
+    await keeping.value
+    await run.value
+    guard case .closed = session.phase else {
+      Issue.record("\(session.phase)")
+      return
+    }
+    let file = try #require(sound.file)
+    #expect(!FileManager.default.fileExists(atPath: file.path))
+  }
+
+  /// Cancelled while the person is asked, it doesn't start.
+  @Test func cancelledWhileAskedDoesNotStart() async {
+    let sound = StandInRecording()
+    let standIn = Microphone.standIn(sound)
+    let session = RecordingSession(
+      microphone: Microphone(
+        allowed: {
+          while !Task.isCancelled { await Task.yield() }
+          return true
+        }, record: standIn.record), store: store
+    ) { _ in }
+    let run = Task { await session.run() }
+    await Task.yield()
+    run.cancel()
+    await run.value
+    #expect(sound.file == nil)
+  }
+
+  /// Levels are kept in the order they were heard.
+  @Test func levelsAreKeptInOrder() async throws {
+    let sound = StandInRecording()
+    sound.level = 0.25
+    let session = RecordingSession(microphone: .standIn(sound), store: store) { _ in }
+    let run = Task { await session.run() }
+    try await settle { !session.levels.isEmpty }
+    sound.level = 0.75
+    try await settle { session.levels.contains(0.75) }
+    session.discard()
+    await run.value
+    #expect(session.levels.first == 0.25)
+    #expect(session.levels.last == 0.75)
+  }
+
+  /// The end of one that played before doesn't end the one that plays.
+  @Test func anEndIsItsOwn() throws {
+    let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).wav")
+    try Self.silence.write(to: file)
+    let playback = RecordingPlayback()
+    let (one, two) = (UUID(), UUID())
+    playback.toggle(one, in: file)
+    let before = playback.turn
+    playback.toggle(two, in: file)
+    playback.ended(before)
+    #expect(playback.current == two)
+    playback.ended(playback.turn)
+    #expect(playback.current == nil)
   }
 
   /// What plays stops once it isn't in the writing.

@@ -88,6 +88,16 @@ extension UITextView {
 }
 
 extension NSAttributedString {
+  var holdsARecording: Bool {
+    var found = false
+    enumerateAttribute(.attachment, in: NSRange(location: 0, length: length)) { value, _, stop in
+      guard value is RecordingAttachment else { return }
+      found = true
+      stop.pointee = true
+    }
+    return found
+  }
+
   /// Which recordings `withoutObjects(keepingRecordings:)` keeps.
   enum KeptRecordings {
     case none
