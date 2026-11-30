@@ -79,6 +79,11 @@ nonisolated struct RecordingStore: Sendable {
     }
   }
 
+  /// Removes the recording with `id`.
+  func remove(_ id: UUID) {
+    remove(folder(of: id))
+  }
+
   /// The sound file of the recording with `id`.
   func sound(of id: UUID) -> URL {
     folder(of: id).appending(path: Self.sound)

@@ -24,7 +24,7 @@ extension PlaceholderTextView {
       })
     guard let data = try? JSONEncoder().encode(copied) else { return false }
     let plain = textStorage.attributedSubstring(from: selection)
-      .withoutObjects(keepingRecordings: false)
+      .withoutObjects(keepingRecordings: .none)
     pasteboard.items = [[CopiedText.type: data, "public.utf8-plain-text": plain.string]]
     return true
   }

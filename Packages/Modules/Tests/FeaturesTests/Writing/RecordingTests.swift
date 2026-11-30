@@ -94,6 +94,126 @@ struct RecordingTests {
     #expect(kept.count == 1)
   }
 
+  /// Copying that fails part of the way leaves nothing in the way of the next try.
+  @Test func aRecordingHalfKeptCanBeKeptAgain() async throws {
+    let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    let id = UUID()
+    let info = RecordingInfo(duration: 1, measured: [])
+    await #expect(throws: UnkeptRecording.self) { try await store.keep(file, as: id, info: info) }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: store.directory.path).isEmpty)
+    try Data("sound".utf8).write(to: file)
+    try await store.keep(file, as: id, info: info)
+    #expect(await store.info(id) == info)
+  }
+
+  /// The longest measured holds, and what was recorded since is in it.
+  @Test func theDurationIsTheLongest() async throws {
+    let sound = StandInRecording()
+    sound.duration = 2
+    let session = RecordingSession(microphone: .standIn(sound), store: store) { _ in }
+    let run = Task { await session.run() }
+    try await settle { session.duration == 2 }
+    sound.duration = 0
+    let measured = session.levels.count
+    try await settle { session.levels.count > measured + 1 }
+    #expect(session.duration == 2)
+    sound.duration = 5
+    sound.level = .nan
+    await session.finish()
+    await run.value
+    let info = try #require(await store.info(session.id))
+    #expect(info.duration == 5)
+  }
+
+  /// A level that is no number is silence, and the recording is kept.
+  @Test func aLevelThatIsNoNumberIsSilence() async throws {
+    let sound = StandInRecording()
+    sound.level = .nan
+    let session = RecordingSession(microphone: .standIn(sound), store: store) { _ in }
+    let run = Task { await session.run() }
+    try await settle { !session.levels.isEmpty }
+    await session.finish()
+    await run.value
+    #expect(await store.info(session.id)?.levels.allSatisfy { $0 == 0 } == true)
+  }
+
+  /// Closed while the person is asked, it stays closed whatever they answer; and it starts once.
+  @Test(arguments: [true, false])
+  func closedWhileAskedStaysClosed(_ allowed: Bool) async throws {
+    let sound = StandInRecording()
+    let (answer, answering) = AsyncStream<Void>.makeStream()
+    let standIn = Microphone.standIn(sound)
+    let session = RecordingSession(
+      microphone: Microphone(
+        allowed: {
+          for await _ in answer { break }
+          return allowed
+        }, record: standIn.record), store: store
+    ) { _ in Issue.record("Kept.") }
+    await session.finish()
+    guard case .asking = session.phase else {
+      Issue.record("\(session.phase)")
+      return
+    }
+    let run = Task { await session.run() }
+    await Task.yield()
+    session.discard()
+    answering.finish()
+    await run.value
+    await session.run()
+    guard case .closed = session.phase else {
+      Issue.record("\(session.phase)")
+      return
+    }
+    #expect(sound.file == nil)
+  }
+
+  /// Thrown away while it is being kept, it isn't in the store and isn't put in.
+  @Test func discardedWhileKeptIsGone() async throws {
+    let sound = StandInRecording()
+    let session = RecordingSession(microphone: .standIn(sound), store: store) { _ in
+      Issue.record("A discarded recording was kept.")
+    }
+    let run = Task { await session.run() }
+    try await settle { !session.levels.isEmpty }
+    let keeping = Task { await session.finish() }
+    try await settle {
+      if case .recording = session.phase { false } else { true }
+    }
+    session.discard()
+    await keeping.value
+    await run.value
+    guard case .closed = session.phase else {
+      Issue.record("\(session.phase)")
+      return
+    }
+    #expect(await store.info(session.id) == nil)
+    #expect(!FileManager.default.fileExists(atPath: store.sound(of: session.id).path))
+  }
+
+  /// What plays stops once it isn't in the writing.
+  @Test func playbackStopsOnceItsRecordingIsGone() throws {
+    let file = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).wav")
+    try Self.silence.write(to: file)
+    let playback = RecordingPlayback()
+    let id = UUID()
+    playback.toggle(id, in: file)
+    #expect(playback.isPlaying)
+    playback.stop(unlessIn: [BodyRecording(id: id, location: 0)])
+    #expect(playback.isPlaying)
+    playback.stop(unlessIn: [BodyRecording(id: UUID(), location: 0)])
+    #expect(!playback.isPlaying && playback.current == nil)
+  }
+
+  /// Ten seconds of silence, as a WAV file.
+  private static let silence: Data = {
+    func bytes(_ number: UInt32) -> Data { withUnsafeBytes(of: number.littleEndian) { Data($0) } }
+    let count: UInt32 = 8_000 * 10
+    var wav = Data("RIFF".utf8) + bytes(36 + count) + Data("WAVEfmt ".utf8) + bytes(16)
+    wav += bytes(0x0001_0001) + bytes(8_000) + bytes(8_000) + bytes(0x0008_0001)
+    return wav + Data("data".utf8) + bytes(count) + Data(repeating: 128, count: Int(count))
+  }()
+
   /// A recording the device doesn't have has no info.
   @Test func aMissingRecordingHasNoInfo() async {
     #expect(await store.info(UUID()) == nil)
@@ -139,6 +259,20 @@ struct BodyRecordingTests {
       saved.fitted(to: "朝\(mark)\n\(mark)") == [
         BodyRecording(id: a, location: 1), BodyRecording(id: b, location: 3),
       ])
+  }
+
+  /// Writings that differ in their recordings alone are not the same.
+  @Test func recordingsTellWritingsApart() {
+    let writing = Writing(
+      title: "朝", body: mark, recordings: [BodyRecording(id: UUID(), location: 0)])
+    var other = writing
+    other.recordings = []
+    #expect(writing != other)
+    func text(_ writing: Writing) -> WritingText {
+      WritingText(
+        title: writing.title, body: writing.body, links: [], recordings: writing.recordings)
+    }
+    #expect(text(writing) != text(other))
   }
 
   /// A writing with no recordings seals to the bytes it did before there were any.

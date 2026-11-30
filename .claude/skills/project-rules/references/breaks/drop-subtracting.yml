@@ -1,0 +1,5 @@
+id: drop-subtracting
+language: Swift
+rule:
+  pattern: $X.subtracting($Y)
+fix: $X

@@ -28,6 +28,8 @@ import Observation
   @ObservationIgnored private let file: URL
   @ObservationIgnored private let kept: (UUID) -> Void
   @ObservationIgnored private var recording: (any SoundRecording)?
+  /// Thrown away while it was being kept.
+  @ObservationIgnored private var discarded = false
 
   static let interval = Duration.milliseconds(33)
 
@@ -42,12 +44,13 @@ import Observation
   /// Starts recording, and measures it until it ends or the task is cancelled.
   func run() async {
     guard case .asking = phase else { return }
-    guard await microphone.allowed() else {
+    let allowed = await microphone.allowed()
+    // Closed while the person was asked.
+    guard case .asking = phase, !Task.isCancelled else { return }
+    guard allowed else {
       phase = .denied
       return
     }
-    // Closed while the person was asked.
-    guard case .asking = phase, !Task.isCancelled else { return }
     do {
       let started = try microphone.record(file)
       started.ended = { [weak self] in Task { await self?.finish() } }
@@ -59,7 +62,8 @@ import Observation
       return
     }
     while case .recording = phase, let recording {
-      levels.append(recording.level)
+      let level = recording.level
+      levels.append(level.isNaN ? 0 : level)
       // An interrupted recorder answers 0: what was last measured holds then.
       duration = max(duration, recording.duration)
       do {
@@ -85,16 +89,23 @@ import Observation
       try await store.keep(
         file, as: id, info: RecordingInfo(duration: duration, measured: levels))
       phase = .closed
-      kept(id)
+      if discarded { store.remove(id) } else { kept(id) }
     } catch {
       recordingLogger.error("A recording wasn't kept: \(error.reason)")
       phase = .unkept(error)
+      if discarded { discard() }
     }
   }
 
-  /// Throws the recording away.
+  /// Throws the recording away; while it is being kept, once that is done.
   func discard() {
-    if case .keeping = phase { return }
+    switch phase {
+    case .keeping:
+      discarded = true
+      return
+    case .closed: return
+    case .asking, .denied, .unstarted, .recording, .unkept: break
+    }
     recording?.stop()
     recording = nil
     phase = .closed

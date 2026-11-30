@@ -88,15 +88,28 @@ extension UITextView {
 }
 
 extension NSAttributedString {
-  /// Without the characters that stand for something in the text, other than recordings', and
-  /// without those too unless `keepingRecordings`.
-  func withoutObjects(keepingRecordings: Bool) -> NSAttributedString {
+  /// Which recordings `withoutObjects(keepingRecordings:)` keeps.
+  enum KeptRecordings {
+    case none
+    case all
+    /// Those after the first line break.
+    case afterTheFirstLine
+  }
+
+  /// Without the characters that stand for something in the text, other than the recordings kept.
+  func withoutObjects(keepingRecordings kept: KeptRecordings) -> NSAttributedString {
     let copy = NSMutableAttributedString(attributedString: self)
     let text = string as NSString
+    let firstKept =
+      switch kept {
+      case .none: length
+      case .all: 0
+      case .afterTheFirstLine: WritingText.firstLineBreak(in: text).location
+      }
     for index in (0..<length).reversed()
     where text.substring(with: NSRange(location: index, length: 1)) == BodyRecording.character {
       let recording = attribute(.attachment, at: index, effectiveRange: nil) is RecordingAttachment
-      guard !(recording && keepingRecordings) else { continue }
+      guard !(recording && index >= firstKept) else { continue }
       copy.deleteCharacters(in: NSRange(location: index, length: 1))
     }
     return copy

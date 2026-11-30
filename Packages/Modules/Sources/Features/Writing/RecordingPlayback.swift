@@ -11,7 +11,10 @@ import Observation
   @ObservationIgnored private var observers: [any NSObjectProtocol] = []
 
   init() {
-    finishing.finished = { [weak self] in self?.stop() }
+    finishing.finished = { [weak self] ended in
+      guard let self, let player, ObjectIdentifier(player) == ended else { return }
+      stop()
+    }
   }
 
   /// How far into the recording with `id` it is, in seconds; nil when it is neither playing nor
@@ -49,12 +52,18 @@ import Observation
       observe()
     } catch {
       recordingLogger.error("Recording \(id) didn't play: \(error)")
+      AVAudioSession.deactivate()
     }
   }
 
   func pause() {
     player?.pause()
     isPlaying = false
+  }
+
+  /// Ends what is playing or paused unless it is one of `recordings`.
+  func stop(unlessIn recordings: [BodyRecording]) {
+    if let current, !recordings.contains(where: { $0.id == current }) { stop() }
   }
 
   /// Ends what is playing or paused, back at its start.
@@ -93,10 +102,11 @@ import Observation
 
   /// Hears the player's end for the playback, which is no `NSObject`.
   private final class Finishing: NSObject, AVAudioPlayerDelegate {
-    var finished: () -> Void = {}
+    var finished: (ObjectIdentifier) -> Void = { _ in }
 
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully: Bool) {
-      Task { @MainActor in finished() }
+      let ended = ObjectIdentifier(player)
+      Task { @MainActor in finished(ended) }
     }
   }
 }

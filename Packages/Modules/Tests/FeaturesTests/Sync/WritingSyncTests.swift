@@ -195,7 +195,7 @@ struct WritingSyncTests {
     #expect(try library.store.all().map(\.body) == ["書き足した"])
   }
 
-  /// What is sealed is the title, the body, the links, and the photos' IDs; a writing from another
+  /// What is sealed is the title, the body, the links, the recordings, and the photos' IDs; a writing from another
   /// device opens to the same, and contents that aren't a writing's fail that writing alone.
   @Test func aWritingsContentsTravelWhole() async throws {
     let library = WritingLibrary(store: MemoryWritingStore([]))
@@ -203,6 +203,8 @@ struct WritingSyncTests {
     let synced = SyncedWritings(library: library)
     var written = writing("朝", at: 1_000)
     written.photos = [UUID(sample: 7), UUID(sample: 3)]
+    written.body = "声\(BodyRecording.character)"
+    written.recordings = [BodyRecording(id: UUID(sample: 5), location: 1)]
     _ = try await synced.all()
     try await synced.save(
       PlainWriting(

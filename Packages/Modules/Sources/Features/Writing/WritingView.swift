@@ -164,6 +164,9 @@ struct WritingScreen: View {
         .onDisappear(perform: session.discard)
     }
     .onDisappear { recordings?.playback.stop() }
+    .onChange(of: writing.recordings) { _, standing in
+      recordings?.playback.stop(unlessIn: standing)
+    }
     .environment(\.bodySetting, setting)
     .toolbar(.hidden, for: .navigationBar)
   }

@@ -90,15 +90,6 @@ struct EditorLines: Equatable {
     return attributes
   }
 
-  /// The paragraph style of a line a recording is on: as tall as what is on it, and no less than
-  /// the body's.
-  var recordingLine: NSParagraphStyle {
-    let paragraph = NSMutableParagraphStyle()
-    paragraph.minimumLineHeight = scale.lineHeight(.body)
-    paragraph.lineBreakStrategy = .standard
-    return paragraph
-  }
-
   var body: [NSAttributedString.Key: Any] {
     var attributes = scale.attributes(.body, in: families)
     attributes[.lineRole] = LineRole.body.rawValue
@@ -224,7 +215,6 @@ struct WritingTextView: UIViewControllerRepresentable {
         .attachment, value: view.attachment(for: recording.id),
         range: NSRange(location: recording.location, length: 1))
     }
-    styled.setTheRecordingsLines(in: lines)
     view.attributedText = styled
     var placeholderAttributes = lines.title(spacing: 0)
     placeholderAttributes[.foregroundColor] = UIColor.tertiaryLabel
@@ -305,7 +295,7 @@ struct WritingTextView: UIViewControllerRepresentable {
       guard let view = supporting as? PlaceholderTextView else { return textRange }
       let start = view.offset(from: view.beginningOfDocument, to: textRange.start)
       let attributedString = attributedString.withLineBreaks.withoutObjects(
-        keepingRecordings: start >= view.bodyStart)
+        keepingRecordings: start >= view.bodyStart ? .all : .afterTheFirstLine)
       let replaced = NSRange(
         location: start, length: view.offset(from: textRange.start, to: textRange.end))
       guard !view.joinsARecordingToTheTitle(replaced, by: attributedString.string) else {
@@ -356,7 +346,7 @@ struct WritingTextView: UIViewControllerRepresentable {
           attributedString: view.textStorage.attributedSubstring(from: selection))
         linked.removeAttribute(.mention, range: NSRange(location: 0, length: linked.length))
         linked.addAttributes(.bodyLink(url), range: NSRange(location: 0, length: linked.length))
-        replace(selection, in: view, with: linked)
+        restyle(selection, in: view, as: linked)
         return
       }
       askTitle(
@@ -380,7 +370,6 @@ struct WritingTextView: UIViewControllerRepresentable {
     /// Puts the recording with `id` in at `place` in the text, or at its end without one, on a line
     /// of its own in the body, with the caret on the line after it. Undo takes it back out.
     func insert(_ id: UUID, at place: Int?, in view: PlaceholderTextView) {
-      guard let lines = view.lines else { return }
       view.unmarkText()
       let string = view.text as NSString
       let bodyStart = view.bodyStart
@@ -388,35 +377,35 @@ struct WritingTextView: UIViewControllerRepresentable {
       let startsLine = start >= bodyStart && string.character(at: start - 1) == Self.lineBreak
       let endsLine = start < string.length && string.character(at: start) == Self.lineBreak
       let inserted = NSMutableAttributedString(
-        string: (startsLine ? "" : "\n") + BodyRecording.character + (endsLine ? "" : "\n"),
-        attributes: lines.body)
+        string: (startsLine ? "" : "\n") + BodyRecording.character + (endsLine ? "" : "\n"))
       let at = startsLine ? 0 : 1
       inserted.addAttribute(
         .attachment, value: view.attachment(for: id), range: NSRange(location: at, length: 1))
-      replace(NSRange(location: start, length: 0), in: view, with: inserted)
+      guard let position = view.position(from: view.beginningOfDocument, offset: start),
+        let range = view.textRange(from: position, to: position)
+      else {
+        preconditionFailure("The place a recording goes in is not in the text view.")
+      }
+      _ = textPasteConfigurationSupporting(view, performPasteOf: inserted, to: range)
       view.selectedRange = NSRange(location: start + at + 2, length: 0)
     }
 
     private static let lineBreak = ("\n" as NSString).character(at: 0)
 
-    /// Puts `styled` in place of `range` of `view`'s text, as one change undo takes back.
-    private func replace(
-      _ range: NSRange, in view: PlaceholderTextView, with styled: NSAttributedString
+    /// Gives `range` of `view`'s text the attributes `styled` has, as one change undo takes back.
+    private func restyle(
+      _ range: NSRange, in view: PlaceholderTextView, as styled: NSAttributedString
     ) {
       let before = view.textStorage.attributedSubstring(from: range)
-      view.inputDelegate?.textWillChange(view)
       view.textStorage.replaceCharacters(in: range, with: styled)
-      view.inputDelegate?.textDidChange(view)
-      let now = NSRange(location: range.location, length: styled.length)
       view.undoManager?.registerUndo(withTarget: view) { [weak self] view in
-        self?.replace(now, in: view, with: before)
+        self?.restyle(range, in: view, as: before)
       }
-      view.showPlaceholderIfUntitled()
-      Self.keepTheLinesRoles(in: view)
       // A mention a link now overlaps is left out whole, as the page leaves it out.
       if let found, found.body.isSameText(as: view.writing.body) {
         view.mark(found)
       }
+      Self.typeInTheLinesRole(in: view)
       changed(view.writing)
     }
 
@@ -475,7 +464,6 @@ struct WritingTextView: UIViewControllerRepresentable {
         storage.removeAttribute(.bodyLink, range: run)
         storage.removeAttribute(.underlineStyle, range: run)
       }
-      storage.setTheRecordingsLines(in: lines)
       storage.endEditing()
       typeInTheLinesRole(in: view)
     }
@@ -528,43 +516,6 @@ extension NSAttributedString {
       copy.replaceCharacters(in: NSRange(character, in: string), with: "\n")
     }
     return copy
-  }
-}
-
-extension NSParagraphStyle {
-  /// Whether this is `EditorLines.recordingLine`. Told by its free height, which no other line has.
-  fileprivate var isRecordingLine: Bool { maximumLineHeight == 0 }
-}
-
-extension NSMutableAttributedString {
-  /// Sets each paragraph with a recording in it in `lines.recordingLine`, and the other body
-  /// paragraphs that were in the body's, where an edit has left them otherwise.
-  func setTheRecordingsLines(in lines: EditorLines) {
-    let whole = NSRange(location: 0, length: length)
-    let text = string as NSString
-    var taken = IndexSet()
-    enumerateAttribute(.attachment, in: whole) { value, range, _ in
-      guard value is RecordingAttachment else { return }
-      taken.insert(integersIn: Range(text.paragraphRange(for: range)) ?? 0..<0)
-      // Space after it would set it wider than the line.
-      if attribute(.tracking, at: range.location, effectiveRange: nil) != nil {
-        removeAttribute(.tracking, range: range)
-      }
-    }
-    for range in taken.rangeView {
-      let line = NSRange(range)
-      enumerateAttribute(.paragraphStyle, in: line) { value, run, _ in
-        guard (value as? NSParagraphStyle)?.isRecordingLine != true else { return }
-        addAttribute(.paragraphStyle, value: lines.recordingLine, range: run)
-      }
-    }
-    guard let body = lines.body[.paragraphStyle] else { return }
-    enumerateAttribute(.paragraphStyle, in: whole) { value, run, _ in
-      guard (value as? NSParagraphStyle)?.isRecordingLine == true else { return }
-      for left in IndexSet(integersIn: Range(run) ?? 0..<0).subtracting(taken).rangeView {
-        addAttribute(.paragraphStyle, value: body, range: NSRange(left))
-      }
-    }
   }
 }
 
@@ -860,13 +811,12 @@ final class PlaceholderTextView: UITextView {
 
   override func paste(_ sender: Any?) {
     guard let range = selectedTextRange, let copied = copiedWithRecordings,
-      let pasted = pasteDelegate?.textPasteConfigurationSupporting?(
-        self, performPasteOf: copied, to: range)
+      pasteDelegate?.textPasteConfigurationSupporting?(self, performPasteOf: copied, to: range)
+        != nil
     else {
       super.paste(sender)
       return
     }
-    selectedTextRange = textRange(from: pasted.end, to: pasted.end)
   }
 
   /// A recording copied alone has no text to paste, so UIKit wouldn't offer to.

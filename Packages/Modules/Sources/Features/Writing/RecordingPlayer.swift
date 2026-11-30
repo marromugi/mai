@@ -32,7 +32,10 @@ struct RecordingPlayer: View {
   }
 
   /// The player's height, at `scale`.
-  static func height(_ scale: TypeScale) -> CGFloat { 48 * scale.scale }
+  static func height(_ scale: TypeScale) -> CGFloat { 48 * unit(scale) }
+
+  /// How large the player's parts are, at `scale`: no larger than leaves the letter room in a line.
+  static func unit(_ scale: TypeScale) -> CGFloat { min(scale.scale, 1.6) }
 }
 
 /// How a `RecordingPlayer` looks: `position` is how far it has played, nil at rest.
@@ -46,7 +49,7 @@ struct RecordingPlayerFace: View {
   @EnvironmentTypeScale private var scale
 
   var body: some View {
-    let unit = scale.scale
+    let unit = RecordingPlayer.unit(scale)
     HStack(spacing: 0) {
       Button(action: toggle) {
         Image(systemName: playing ? "pause.fill" : "play.fill")
@@ -66,6 +69,7 @@ struct RecordingPlayerFace: View {
           .font(.system(size: 13 * unit))
           .foregroundStyle(.secondary)
           .lineLimit(1)
+          .minimumScaleFactor(0.5)
           .frame(maxWidth: .infinity, alignment: .leading)
           .accessibilityHidden(true)
       } else {

@@ -1,0 +1,5 @@
+id: drop-filter
+language: Swift
+rule:
+  pattern: "$X.filter { $$$ }"
+fix: $X

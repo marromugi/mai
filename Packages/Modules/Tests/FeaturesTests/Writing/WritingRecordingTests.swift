@@ -67,8 +67,6 @@ struct WritingRecordingTests {
     editor.deleteBackward()
     #expect(edited.writing.body == "一行\n\n二行")
     #expect(edited.writing.recordings.isEmpty)
-    let body = try #require(editor.lines?.body[.paragraphStyle] as? NSParagraphStyle)
-    #expect(style(at: 5, in: editor)?.maximumLineHeight == body.maximumLineHeight)
     page.settle()
     editor.undoManager?.undo()
     #expect(edited.writing.recordings == [BodyRecording(id: id, location: 3)])
@@ -142,6 +140,122 @@ struct WritingRecordingTests {
     #expect(edited.writing.recordings.count == 2)
   }
 
+  /// Everything cut and pasted back is the writing it was.
+  @Test func theWholeTextIsCutAndPasted() throws {
+    let edited = Edited(writing("一行\n\(mark)\n二行", at: 3))
+    let page = HostedPage(edited.page(EditorHandle()))
+    let editor = try editor(in: page)
+    editor.pasteboard = UIPasteboard.withUniqueName()
+    defer { UIPasteboard.remove(withName: editor.pasteboard.name) }
+    editor.selectedRange = NSRange(location: 0, length: 9)
+    editor.cut(nil)
+    #expect(edited.writing.title.isEmpty)
+    #expect(edited.writing.body.isEmpty)
+    editor.paste(nil)
+    #expect(edited.writing.title == "朝")
+    #expect(edited.writing.body == "一行\n\(mark)\n二行")
+    #expect(edited.writing.recordings == [BodyRecording(id: id, location: 3)])
+  }
+
+  /// A recording alone can be copied and pasted, text without one is copied as text, and a copy that
+  /// names recordings where it has none is pasted without them.
+  @Test func whatIsCopiedIsTheSelections() throws {
+    let edited = Edited(writing("\(mark)\n二行", at: 0))
+    let page = HostedPage(edited.page(EditorHandle()))
+    let editor = try editor(in: page)
+    editor.pasteboard = UIPasteboard.withUniqueName()
+    defer { UIPasteboard.remove(withName: editor.pasteboard.name) }
+    editor.selectedRange = NSRange(location: 4, length: 2)
+    #expect(!editor.copyWithRecordings())
+    #expect(!editor.canPerformAction(#selector(UITextView.paste(_:)), withSender: nil))
+    editor.selectedRange = NSRange(location: 2, length: 1)
+    #expect(editor.copyWithRecordings())
+    #expect(editor.canPerformAction(#selector(UITextView.paste(_:)), withSender: nil))
+    let odd = CopiedText(
+      text: "三行",
+      recordings: [BodyRecording(id: id, location: 1), BodyRecording(id: id, location: 99)])
+    editor.pasteboard.setData(try JSONEncoder().encode(odd), forPasteboardType: CopiedText.type)
+    editor.selectedRange = NSRange(location: 6, length: 0)
+    editor.paste(nil)
+    #expect(edited.writing.body == "\(mark)\n二行三行")
+    #expect(edited.writing.recordings == [BodyRecording(id: id, location: 0)])
+  }
+
+  /// A cut or a paste that would take a recording into the title is dropped.
+  @Test func cuttingAndPastingLeaveTheTitleWithoutRecordings() throws {
+    let edited = Edited(
+      Writing(
+        title: "朝", body: "\(mark)\n\(mark)",
+        recordings: [BodyRecording(id: id, location: 0), BodyRecording(id: shown, location: 2)]))
+    let page = HostedPage(edited.page(EditorHandle()))
+    let editor = try editor(in: page)
+    editor.pasteboard = UIPasteboard.withUniqueName()
+    defer { UIPasteboard.remove(withName: editor.pasteboard.name) }
+    editor.selectedRange = NSRange(location: 1, length: 3)
+    editor.cut(nil)
+    #expect(edited.writing.recordings.count == 2)
+    let start = editor.beginningOfDocument
+    let from = try #require(editor.position(from: start, offset: 1))
+    let to = try #require(editor.position(from: start, offset: 2))
+    let lineBreak = try #require(editor.textRange(from: from, to: to))
+    let delegate = try #require(editor.pasteDelegate)
+    _ = delegate.textPasteConfigurationSupporting?(
+      editor, performPasteOf: NSAttributedString(string: "字"), to: lineBreak)
+    #expect(edited.writing.title == "朝")
+    #expect(edited.writing.recordings.count == 2)
+    // With a line break of its own the recording stays in the body.
+    #expect(
+      editor.delegate?.textView?(
+        editor, shouldChangeTextIn: NSRange(location: 1, length: 1), replacementText: "字\n")
+        == true)
+  }
+
+  /// Undo goes on past a recording put in.
+  @Test func undoGoesPastARecording() throws {
+    let edited = Edited(Writing(title: "朝", body: "一行"))
+    let handle = EditorHandle()
+    let page = HostedPage(edited.page(handle))
+    let editor = try editor(in: page)
+    editor.becomeFirstResponder()
+    editor.selectedRange = NSRange(location: 4, length: 0)
+    editor.insertText("あ")
+    page.settle()
+    handle.insert(id, at: nil)
+    page.settle()
+    editor.undoManager?.undo()
+    #expect(edited.writing.body == "一行あ")
+    page.settle()
+    editor.undoManager?.undo()
+    #expect(edited.writing.body == "一行")
+  }
+
+  /// Text being composed is taken in before a recording is put in after it.
+  @Test func aRecordingGoesInAfterTextBeingComposed() throws {
+    let edited = Edited(Writing(title: "朝", body: "一行"))
+    let handle = EditorHandle()
+    let page = HostedPage(edited.page(handle))
+    let editor = try editor(in: page)
+    editor.becomeFirstResponder()
+    editor.selectedRange = NSRange(location: 4, length: 0)
+    editor.setMarkedText("あい", selectedRange: NSRange(location: 2, length: 0))
+    handle.insert(id, at: handle.caret)
+    #expect(editor.markedTextRange == nil)
+    #expect(edited.writing.body == "一行あい\n\(mark)\n")
+    #expect(edited.writing.recordings == [BodyRecording(id: id, location: 5)])
+  }
+
+  /// There is a caret only while the editor has the keyboard.
+  @Test func theCaretIsTheEditorsWhileItHasTheKeyboard() throws {
+    let handle = EditorHandle()
+    let page = HostedPage(Edited(Writing(title: "朝", body: "一行")).page(handle))
+    let editor = try editor(in: page)
+    editor.selectedRange = NSRange(location: 1, length: 2)
+    #expect(handle.caret == nil)
+    editor.becomeFirstResponder()
+    editor.selectedRange = NSRange(location: 1, length: 2)
+    #expect(handle.caret == 3)
+  }
+
   /// The line break between the title and a recording isn't deleted: the title holds none.
   @Test func aRecordingStaysOutOfTheTitle() throws {
     let edited = Edited(writing("\(mark)\n", at: 0))
@@ -196,6 +310,24 @@ struct WritingRecordingTests {
       named: scheme == .dark ? "dark" : "light")
   }
 
+  /// At the largest size, with an hour's recording, the player stays within its line.
+  @Test func playersAtTheLargestSize() {
+    let hour = RecordingInfo(
+      duration: 3731, measured: (0..<64).map { abs(sin(Float($0) / 5)) * 0.6 })
+    assertSnapshot(
+      of: VStack(spacing: 16) {
+        RecordingPlayerFace(
+          id: shown, info: hour, missing: false, playing: false, position: nil, toggle: {})
+        RecordingPlayerFace(
+          id: shown, info: nil, missing: true, playing: false, position: nil, toggle: {})
+      }
+      .padding(24)
+      .frame(width: 402)
+      .background(Color(.systemBackground))
+      .environment(\.dynamicTypeSize, .accessibility5),
+      as: .image(precision: 1, perceptualPrecision: 0.995, layout: .sizeThatFits))
+  }
+
   @Test func recordingMeter() {
     assertSnapshot(
       of: RecordingMeter(
@@ -213,11 +345,6 @@ struct WritingRecordingTests {
 
   private func editor(in page: HostedPage) throws -> PlaceholderTextView {
     try #require(page.textViews.first as? PlaceholderTextView)
-  }
-
-  private func style(at location: Int, in editor: UITextView) -> NSParagraphStyle? {
-    editor.textStorage.attribute(.paragraphStyle, at: location, effectiveRange: nil)
-      as? NSParagraphStyle
   }
 
   private func caret(_ offset: Int, in editor: UITextView) throws -> CGRect {
