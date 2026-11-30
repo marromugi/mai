@@ -89,6 +89,59 @@ struct WritingRecordingTests {
     #expect(edited.writing.recordings == [BodyRecording(id: id, location: 4)])
   }
 
+  /// A recording cut goes with the text around it, and is pasted where the caret is; undo takes each
+  /// back. Elsewhere, what was copied is text without it.
+  @Test func aRecordingIsCutAndPasted() throws {
+    let edited = Edited(writing("一行\n\(mark)\n二行", at: 3))
+    let page = HostedPage(edited.page(EditorHandle()))
+    let editor = try editor(in: page)
+    editor.pasteboard = UIPasteboard.withUniqueName()
+    defer { UIPasteboard.remove(withName: editor.pasteboard.name) }
+    editor.becomeFirstResponder()
+    editor.selectedRange = NSRange(location: 4, length: 3)
+    editor.cut(nil)
+    #expect(edited.writing.body == "一行二行")
+    #expect(edited.writing.recordings.isEmpty)
+    #expect(editor.pasteboard.string == "\n\n")
+    #expect(editor.canPerformAction(#selector(UITextView.paste(_:)), withSender: nil))
+    page.settle()
+    editor.selectedRange = NSRange(location: 5, length: 0)
+    editor.paste(nil)
+    #expect(edited.writing.body == "一行二\n\(mark)\n行")
+    #expect(edited.writing.recordings == [BodyRecording(id: id, location: 4)])
+    #expect(editor.selectedRange == NSRange(location: 8, length: 0))
+    page.settle()
+    editor.undoManager?.undo()
+    #expect(edited.writing.body == "一行二行")
+    page.settle()
+    editor.undoManager?.undo()
+    #expect(edited.writing.body == "一行\n\(mark)\n二行")
+    #expect(edited.writing.recordings == [BodyRecording(id: id, location: 3)])
+  }
+
+  /// A recording copied is pasted as another player of it; in the title only its text is.
+  @Test func aRecordingIsCopied() throws {
+    let edited = Edited(writing("\(mark)\n二行", at: 0))
+    let page = HostedPage(edited.page(EditorHandle()))
+    let editor = try editor(in: page)
+    editor.pasteboard = UIPasteboard.withUniqueName()
+    defer { UIPasteboard.remove(withName: editor.pasteboard.name) }
+    editor.selectedRange = NSRange(location: 2, length: 1)
+    editor.copy(nil)
+    #expect(edited.writing.body == "\(mark)\n二行")
+    editor.selectedRange = NSRange(location: 6, length: 0)
+    editor.paste(nil)
+    #expect(edited.writing.body == "\(mark)\n二行\(mark)")
+    #expect(
+      edited.writing.recordings == [
+        BodyRecording(id: id, location: 0), BodyRecording(id: id, location: 4),
+      ])
+    editor.selectedRange = NSRange(location: 0, length: 0)
+    editor.paste(nil)
+    #expect(edited.writing.title == "朝")
+    #expect(edited.writing.recordings.count == 2)
+  }
+
   /// The line break between the title and a recording isn't deleted: the title holds none.
   @Test func aRecordingStaysOutOfTheTitle() throws {
     let edited = Edited(writing("\(mark)\n", at: 0))

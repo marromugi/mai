@@ -60,8 +60,9 @@ extension Writing {
   /// What a writing seals for the server: everything but its ID and updated time, which the
   /// sealed writing carries in its header. Every device reads it, so a field is only ever added,
   /// and a device ignores the ones it doesn't know. Links, recordings, and photos are read
-  /// as `Writing` reads them. The recordings and photos are their IDs alone: each is kept apart from
-  /// the writing.
+  /// as `Writing` reads them. The photos are their IDs alone and the recordings their IDs and
+  /// places: what each holds is kept apart from the writing. A writing with no recordings seals to
+  /// the bytes it did before there were any, as the sync compares them.
   nonisolated struct Contents: Codable, Equatable {
     let title: String
     let body: String
@@ -85,6 +86,19 @@ extension Writing {
       links = (saved ?? []).compactMap(\.link).fitted(to: body)
       recordings = container.recordings(forKey: .recordings, in: body)
       photos = container.photoIDs(forKey: .photos)
+    }
+
+    func encode(to encoder: any Encoder) throws {
+      var container = encoder.container(keyedBy: CodingKeys.self)
+      try container.encode(title, forKey: .title)
+      try container.encode(body, forKey: .body)
+      try container.encode(links, forKey: .links)
+      if !recordings.isEmpty { try container.encode(recordings, forKey: .recordings) }
+      try container.encode(photos, forKey: .photos)
+    }
+
+    private enum CodingKeys: CodingKey {
+      case title, body, links, recordings, photos
     }
 
     func encoded() throws -> Data {

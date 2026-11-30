@@ -10,7 +10,7 @@ import UIKit
 /// the tertiary colour while it is empty; the lines after it are the body, set as `Text(body:)`
 /// sets it, `scale.space(.m)` below the title, as the page set them apart. Whatever the edit — a
 /// line deleted, a line break typed or taken out — the first line is the title. `changed` hears the
-/// title, body and links after each edit, except while text is being composed (marked) by an input
+/// title, body, links and recordings after each edit, except while text is being composed (marked) by an input
 /// method: it hears them once composing ends, or when the editor goes away mid-composition.
 ///
 /// The body's links are drawn as `Text(body:links:)` draws them; the title takes none. The mentions
@@ -19,8 +19,8 @@ import UIKit
 /// `openURL`; with a caret, a tap moves it as on any text. VoiceOver offers each as an action.
 /// Pasting a web address over selected body text links it; with nothing selected in the body, a
 /// sheet asks for a title, and the title goes in at the caret, linked. In the title a web address
-/// goes in as text. A recording in the body is its player, on a line of its own unless text is joined
-/// to it.
+/// goes in as text. A recording in the body is its player, on a line of its own unless text is
+/// joined to it, and is copied, cut and pasted with the text around it.
 struct WritingEditor<Top: View, Bottom: View>: View {
   let writing: WritingText
   var found: FoundMentions?
@@ -199,7 +199,7 @@ struct WritingTextView: UIViewControllerRepresentable {
     }
   }
 
-  /// Sets the text and its links again, when they or the type have changed.
+  /// Sets the text, its links and its recordings again, when they or the type have changed.
   private func restyle(_ view: PlaceholderTextView, context: Context) {
     guard view.lines != lines || view.writing != writing else { return }
     view.restyling = true
@@ -295,8 +295,9 @@ struct WritingTextView: UIViewControllerRepresentable {
 
     /// A web address pasted or dropped into the body, and nothing else, goes to
     /// `paste(_:into:askingTitle:)` at `textRange`; other text, and anything put in the title, goes
-    /// in as text, with the links it was dragged with that land in the body. Returns the range the
-    /// text now covers.
+    /// in as text, with the links and recordings it came with that land in the body, and nothing
+    /// else that stands for an object. A paste that would take a recording into the title is
+    /// dropped. Returns the range the text now covers, or the range given when nothing went in.
     func textPasteConfigurationSupporting(
       _ supporting: any UITextPasteConfigurationSupporting,
       performPasteOf attributedString: NSAttributedString, to textRange: UITextRange
@@ -531,8 +532,7 @@ extension NSAttributedString {
 }
 
 extension NSParagraphStyle {
-  /// Whether this is `EditorLines.recordingLine`. Told by its free height, which no other line has:
-  /// the text view sets a style's writing direction as it edits.
+  /// Whether this is `EditorLines.recordingLine`. Told by its free height, which no other line has.
   fileprivate var isRecordingLine: Bool { maximumLineHeight == 0 }
 }
 
@@ -842,6 +842,43 @@ final class PlaceholderTextView: UITextView {
     laidOut()
   }
 
+  var pasteboard = UIPasteboard.general
+
+  override func copy(_ sender: Any?) {
+    if !copyWithRecordings() { super.copy(sender) }
+  }
+
+  override func cut(_ sender: Any?) {
+    guard let range = selectedTextRange, copyWithRecordings() else {
+      super.cut(sender)
+      return
+    }
+    guard delegate?.textView?(self, shouldChangeTextIn: selectedRange, replacementText: "") != false
+    else { return }
+    replace(range, withText: "")
+  }
+
+  override func paste(_ sender: Any?) {
+    guard let range = selectedTextRange, let copied = copiedWithRecordings,
+      let pasted = pasteDelegate?.textPasteConfigurationSupporting?(
+        self, performPasteOf: copied, to: range)
+    else {
+      super.paste(sender)
+      return
+    }
+    selectedTextRange = textRange(from: pasted.end, to: pasted.end)
+  }
+
+  /// A recording copied alone has no text to paste, so UIKit wouldn't offer to.
+  override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+    if action == #selector(paste(_:)), isEditable,
+      pasteboard.contains(pasteboardTypes: [CopiedText.type])
+    {
+      return true
+    }
+    return super.canPerformAction(action, withSender: sender)
+  }
+
   override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
     takes(recognizer, at: recognizer.location(in: self))
       && super.gestureRecognizerShouldBegin(recognizer)
@@ -942,7 +979,7 @@ final class PlaceholderTextView: UITextView {
     return writing
   }
 
-  /// The text's title, body, and links as last read, until the text storage is next edited.
+  /// The text's title, body, links, and recordings as last read, until the text storage is next edited.
   fileprivate var read: WritingText?
 
   /// Where the body starts: after the first line break, or past the end when there is none.

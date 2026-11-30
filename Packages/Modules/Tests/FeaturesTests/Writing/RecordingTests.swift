@@ -141,6 +141,13 @@ struct BodyRecordingTests {
       ])
   }
 
+  /// A writing with no recordings seals to the bytes it did before there were any.
+  @Test func aWritingWithNoRecordingsSealsAsBefore() throws {
+    let before = Data(#"{"body":"a","links":[],"photos":[],"title":"t"}"#.utf8)
+    let contents = try JSONDecoder().decode(Writing.Contents.self, from: before)
+    #expect(try contents.encoded() == before)
+  }
+
   /// A saved writing keeps its recordings, and one saved before them reads as having none.
   @Test func aWritingKeepsItsRecordings() throws {
     let writing = Writing(
