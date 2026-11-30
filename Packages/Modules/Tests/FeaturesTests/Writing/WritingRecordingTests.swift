@@ -280,8 +280,8 @@ struct WritingRecordingTests {
     let edited = Edited(writing("一行\n\(mark)\n二行", at: 3))
     let page = HostedPage(edited.page(EditorHandle()))
     let editor = try editor(in: page)
-    try await page.settle { player(in: editor) != nil }
-    let player = try #require(player(in: editor))
+    try await page.settle { playerView(in: editor) != nil }
+    let player = try #require(playerView(in: editor))
     let frame = player.convert(player.bounds, to: editor)
     let lines = try #require(editor.lines)
     let area = lines.scale.typeArea(width: 402)
@@ -358,9 +358,9 @@ struct WritingRecordingTests {
       for: try #require(editor.position(from: editor.beginningOfDocument, offset: offset)))
   }
 
-  private func player(in view: UIView) -> RecordingAttachmentView? {
+  private func playerView(in view: UIView) -> RecordingAttachmentView? {
     if let view = view as? RecordingAttachmentView { return view }
-    return view.subviews.lazy.compactMap { player(in: $0) }.first
+    return view.subviews.lazy.compactMap { playerView(in: $0) }.first
   }
 }
 
