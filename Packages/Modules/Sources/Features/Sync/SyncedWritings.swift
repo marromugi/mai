@@ -52,25 +52,28 @@ nonisolated final class SyncedWritings: PlainWritingStore {
     }
     return Writing(
       id: plain.id, title: contents.title, body: contents.body, links: contents.links,
-      photos: contents.photos, updated: plain.updated)
+      recordings: contents.recordings, photos: contents.photos, updated: plain.updated)
   }
 }
 
 extension Writing {
   /// What a writing seals for the server: everything but its ID and updated time, which the
   /// sealed writing carries in its header. Every device reads it, so a field is only ever added,
-  /// and a device ignores the ones it doesn't know. Links and photos are read as `Writing` reads
-  /// them. The photos are their IDs alone: each photo is kept apart from the writing.
+  /// and a device ignores the ones it doesn't know. Links, recordings, and photos are read
+  /// as `Writing` reads them. The recordings and photos are their IDs alone: each is kept apart from
+  /// the writing.
   nonisolated struct Contents: Codable, Equatable {
     let title: String
     let body: String
     let links: [BodyLink]
+    let recordings: [BodyRecording]
     let photos: [UUID]
 
     init(_ writing: Writing) {
       title = writing.title
       body = writing.body
       links = writing.links
+      recordings = writing.recordings
       photos = writing.photos
     }
 
@@ -80,6 +83,7 @@ extension Writing {
       body = try container.decode(String.self, forKey: .body)
       let saved = (try? container.decodeIfPresent([ReadableLink].self, forKey: .links)) ?? nil
       links = (saved ?? []).compactMap(\.link).fitted(to: body)
+      recordings = container.recordings(forKey: .recordings, in: body)
       photos = container.photoIDs(forKey: .photos)
     }
 

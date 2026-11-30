@@ -1,6 +1,6 @@
 import Foundation
 
-/// A writing's title, body, and the body's links, read from the one text the editor holds: the
+/// A writing's title, body, and the body's links and recordings, read from the one text the editor holds: the
 /// first line is the title, and the lines after the first line break are the body. The editor's
 /// line breaks are all `"\n"` (`String.withLineBreaks`), so the title never holds another.
 nonisolated struct WritingText: Equatable {
@@ -8,24 +8,28 @@ nonisolated struct WritingText: Equatable {
   var body: String
   /// In the body's UTF-16 offsets, as `Writing.links` keeps them.
   var links: [BodyLink]
+  /// In the body's UTF-16 offsets, as `Writing.recordings` keeps them.
+  var recordings: [BodyRecording]
 
   /// Texts compared by their bytes, as `String.isSameText(as:)` compares them.
   static func == (lhs: WritingText, rhs: WritingText) -> Bool {
-    lhs.links == rhs.links && lhs.title.isSameText(as: rhs.title)
+    lhs.links == rhs.links && lhs.recordings == rhs.recordings
+      && lhs.title.isSameText(as: rhs.title)
       && lhs.body.isSameText(as: rhs.body)
   }
 
   /// A line break that came in with `title` from elsewhere is taken as a space: the title is one
   /// line.
-  init(title: String, body: String, links: [BodyLink]) {
+  init(title: String, body: String, links: [BodyLink], recordings: [BodyRecording] = []) {
     self.title = String(title.map { $0.isNewline ? " " : $0 })
     self.body = body
     self.links = links
+    self.recordings = recordings
   }
 
-  /// Splits `text` at its first line break. `links`, in `text`'s UTF-16 offsets, keep only their
-  /// part in the body: the title has none.
-  init(text: String, links: [BodyLink]) {
+  /// Splits `text` at its first line break. `links` and `recordings`, in `text`'s UTF-16 offsets,
+  /// keep only their part in the body: the title has none.
+  init(text: String, links: [BodyLink], recordings: [BodyRecording] = []) {
     let string = text as NSString
     let lineBreak = Self.firstLineBreak(in: string)
     guard lineBreak.location != NSNotFound else {
@@ -42,7 +46,9 @@ nonisolated struct WritingText: Equatable {
     }
     self.init(
       title: string.substring(to: lineBreak.location).contiguous, body: body,
-      links: shifted.fitted(to: body))
+      links: shifted.fitted(to: body),
+      recordings: recordings.filter { $0.location >= start }
+        .map { BodyRecording(id: $0.id, location: $0.location - start) }.fitted(to: body))
   }
 
   /// Where `text` splits into the title and the body.
@@ -58,6 +64,11 @@ nonisolated struct WritingText: Equatable {
   /// Where the body starts in `text`, in UTF-16 offsets.
   var bodyStart: Int {
     (title as NSString).length + 1
+  }
+
+  /// The recordings in `text`'s UTF-16 offsets.
+  var textRecordings: [BodyRecording] {
+    recordings.map { BodyRecording(id: $0.id, location: $0.location + bodyStart) }
   }
 
   /// The links in `text`'s UTF-16 offsets.

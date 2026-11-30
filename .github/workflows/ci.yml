@@ -121,6 +121,8 @@ jobs:
         run: grep -q "Assets.xcassets in Resources" Mai.xcodeproj/project.pbxproj
       - name: Check the app says why it uses the camera
         run: grep -q 'INFOPLIST_KEY_NSCameraUsageDescription = "[^"]' Mai.xcodeproj/project.pbxproj
+      - name: Check the app says why it uses the microphone
+        run: grep -q 'INFOPLIST_KEY_NSMicrophoneUsageDescription = "[^"]' Mai.xcodeproj/project.pbxproj
       - name: Check the home screen names the app Cotoma
         run: grep -q 'INFOPLIST_KEY_CFBundleDisplayName = Cotoma;' Mai.xcodeproj/project.pbxproj
       - name: Check the Debug, Beta and Release builds each name a server

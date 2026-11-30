@@ -1,0 +1,195 @@
+import SnapshotTesting
+import SwiftUI
+import Testing
+import Typesetting
+import UIKit
+
+@testable import Features
+
+@MainActor
+struct WritingRecordingTests {
+  private let mark = BodyRecording.character
+  private let id = UUID()
+  /// The recording in the snapshots.
+  private let shown = UUID(sample: 1)
+
+  /// A recording put in stands on a line of its own in the body, the caret on the line after it.
+  @Test(
+    arguments: [
+      ("朝", "一行", nil, "一行\n\u{FFFC}\n", 3),
+      ("朝", "一行\n", nil, "一行\n\u{FFFC}\n", 3),
+      ("朝", "", nil, "\u{FFFC}\n", 0),
+      ("", "", nil, "\u{FFFC}\n", 0),
+      ("朝", "一行\n二行", 0, "\u{FFFC}\n一行\n二行", 0),
+      ("朝", "一行\n二行", 3, "一\n\u{FFFC}\n行\n二行", 2),
+      ("朝", "一行\n二行", 4, "一行\n\u{FFFC}\n二行", 3),
+      ("朝", "一行\n二行", 5, "一行\n\u{FFFC}\n二行", 3),
+    ] as [(String, String, Int?, String, Int)])
+  func aRecordingGoesInOnItsOwnLine(
+    _ title: String, _ body: String, _ place: Int?, _ after: String, _ location: Int
+  ) throws {
+    let edited = Edited(Writing(title: title, body: body))
+    let handle = EditorHandle()
+    let page = HostedPage(edited.page(handle))
+    let editor = try editor(in: page)
+    handle.insert(id, at: place)
+    #expect(edited.writing.title == title)
+    #expect(edited.writing.body == after)
+    #expect(edited.writing.recordings == [BodyRecording(id: id, location: location)])
+    let start = editor.bodyStart + location
+    #expect(editor.selectedRange == NSRange(location: start + 2, length: 0))
+  }
+
+  /// Undo takes the recording back out, and redo puts it in again.
+  @Test func undoTakesARecordingOut() throws {
+    let edited = Edited(Writing(title: "朝", body: "一行"))
+    let handle = EditorHandle()
+    let page = HostedPage(edited.page(handle))
+    let editor = try editor(in: page)
+    editor.becomeFirstResponder()
+    handle.insert(id, at: nil)
+    page.settle()
+    editor.undoManager?.undo()
+    #expect(edited.writing.body == "一行")
+    #expect(edited.writing.recordings.isEmpty)
+    page.settle()
+    editor.undoManager?.redo()
+    #expect(edited.writing.recordings == [BodyRecording(id: id, location: 3)])
+  }
+
+  /// Deleting a recording's character takes it out of the writing, and undo brings it back.
+  @Test func aDeletedRecordingComesBackOnUndo() throws {
+    let edited = Edited(writing("一行\n\(mark)\n二行", at: 3))
+    let page = HostedPage(edited.page(EditorHandle()))
+    let editor = try editor(in: page)
+    editor.becomeFirstResponder()
+    editor.selectedRange = NSRange(location: 6, length: 0)
+    editor.deleteBackward()
+    #expect(edited.writing.body == "一行\n\n二行")
+    #expect(edited.writing.recordings.isEmpty)
+    let body = try #require(editor.lines?.body[.paragraphStyle] as? NSParagraphStyle)
+    #expect(style(at: 5, in: editor)?.maximumLineHeight == body.maximumLineHeight)
+    page.settle()
+    editor.undoManager?.undo()
+    #expect(edited.writing.recordings == [BodyRecording(id: id, location: 3)])
+  }
+
+  /// Typing before a recording moves it along with the text.
+  @Test func typingMovesARecording() throws {
+    let edited = Edited(writing("一行\n\(mark)\n", at: 3))
+    let page = HostedPage(edited.page(EditorHandle()))
+    let editor = try editor(in: page)
+    editor.selectedRange = NSRange(location: 2, length: 0)
+    editor.insertText("追")
+    #expect(edited.writing.recordings == [BodyRecording(id: id, location: 4)])
+    // Beside it, what is typed is text.
+    editor.selectedRange = NSRange(location: 7, length: 0)
+    editor.insertText("隣")
+    #expect(edited.writing.body == "追一行\n\(mark)隣\n")
+    #expect(edited.writing.recordings == [BodyRecording(id: id, location: 4)])
+  }
+
+  /// The line break between the title and a recording isn't deleted: the title holds none.
+  @Test func aRecordingStaysOutOfTheTitle() throws {
+    let edited = Edited(writing("\(mark)\n", at: 0))
+    let page = HostedPage(edited.page(EditorHandle()))
+    let editor = try editor(in: page)
+    let joins = NSRange(location: 1, length: 1)
+    #expect(
+      editor.delegate?.textView?(editor, shouldChangeTextIn: joins, replacementText: "") == false)
+    let whole = NSRange(location: 1, length: 2)
+    #expect(
+      editor.delegate?.textView?(editor, shouldChangeTextIn: whole, replacementText: "") == true)
+  }
+
+  /// The player is laid out across the line, as tall as it asks, and loses its place to no text.
+  @Test func thePlayerIsAcrossTheLine() async throws {
+    let edited = Edited(writing("一行\n\(mark)\n二行", at: 3))
+    let page = HostedPage(edited.page(EditorHandle()))
+    let editor = try editor(in: page)
+    try await page.settle { player(in: editor) != nil }
+    let player = try #require(player(in: editor))
+    let frame = player.convert(player.bounds, to: editor)
+    let lines = try #require(editor.lines)
+    let area = lines.scale.typeArea(width: 402)
+    #expect(abs(frame.minX - area.margin) < 1)
+    #expect(abs(frame.width - area.lineLength) < 1)
+    let height = RecordingPlayer.height(lines.scale) + lines.scale.space(.s) * 2
+    #expect(abs(frame.height - height) < 1)
+    let before = try caret(3, in: editor)
+    let after = try caret(7, in: editor)
+    #expect(before.maxY <= frame.minY + 1)
+    #expect(after.minY >= frame.maxY - 1)
+  }
+
+  @Test(arguments: [ColorScheme.light, .dark])
+  func players(_ scheme: ColorScheme) {
+    let info = RecordingInfo(
+      duration: 131, measured: (0..<64).map { abs(sin(Float($0) / 5)) * 0.6 })
+    assertSnapshot(
+      of: VStack(spacing: 16) {
+        RecordingPlayerFace(
+          id: shown, info: info, missing: false, playing: false, position: nil, toggle: {})
+        RecordingPlayerFace(
+          id: shown, info: info, missing: false, playing: true, position: 50, toggle: {})
+        RecordingPlayerFace(
+          id: shown, info: nil, missing: true, playing: false, position: nil, toggle: {})
+      }
+      .padding(24)
+      .frame(width: 402)
+      .background(Color(.systemBackground))
+      .environment(\.colorScheme, scheme),
+      as: .image(precision: 1, perceptualPrecision: 0.995, layout: .sizeThatFits),
+      named: scheme == .dark ? "dark" : "light")
+  }
+
+  @Test func recordingMeter() {
+    assertSnapshot(
+      of: RecordingMeter(
+        id: shown, levels: (0..<200).map { abs(sin(Float($0) / 12)) * 0.6 }, duration: 83
+      )
+      .padding()
+      .frame(width: 402)
+      .background(Color(.systemBackground)),
+      as: .image(precision: 1, perceptualPrecision: 0.995, layout: .sizeThatFits))
+  }
+
+  private func writing(_ body: String, at location: Int) -> Writing {
+    Writing(title: "朝", body: body, recordings: [BodyRecording(id: id, location: location)])
+  }
+
+  private func editor(in page: HostedPage) throws -> PlaceholderTextView {
+    try #require(page.textViews.first as? PlaceholderTextView)
+  }
+
+  private func style(at location: Int, in editor: UITextView) -> NSParagraphStyle? {
+    editor.textStorage.attribute(.paragraphStyle, at: location, effectiveRange: nil)
+      as? NSParagraphStyle
+  }
+
+  private func caret(_ offset: Int, in editor: UITextView) throws -> CGRect {
+    editor.caretRect(
+      for: try #require(editor.position(from: editor.beginningOfDocument, offset: offset)))
+  }
+
+  private func player(in view: UIView) -> RecordingAttachmentView? {
+    if let view = view as? RecordingAttachmentView { return view }
+    return view.subviews.lazy.compactMap { player(in: $0) }.first
+  }
+}
+
+/// A writing edited on its page.
+@MainActor
+private final class Edited {
+  var writing: Writing
+
+  init(_ writing: Writing) {
+    self.writing = writing
+  }
+
+  func page(_ handle: EditorHandle) -> some View {
+    WritingPage(
+      writing: writing, edit: { $0(&self.writing) }, photos: [], width: 402, editor: handle,
+      back: {}, titleCutOff: { _ in })
+  }
+}

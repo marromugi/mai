@@ -4,7 +4,8 @@ internal import Typesetting
 /// A writing's page: its title, body, and `photos` on the type area, under a back mark, over the
 /// bottom row. The title and body are always editable, each change handed to `edit`. The row's
 /// 「組版を調整」 enters the typesetting mode, and a tap or 「閉じる」 leaves it; its camera takes a
-/// photo with `camera` and hands it to `photoTaken`. Where one of `others`' titles appears in the
+/// photo with `camera` and hands it to `photoTaken`, and its microphone makes a recording with the
+/// environment's `recordings` and puts it in the body. Where one of `others`' titles appears in the
 /// body, it links to that writing, and a tap on it calls `open` with it. The body's own links open
 /// their pages, and a web address pasted into it becomes one.
 struct WritingView: View {
@@ -32,7 +33,8 @@ struct WritingView: View {
 /// off the top, the header fades in to stand in for it. In the mode the page stops scrolling and lifts off the desk
 /// above the typesetting bar, the typesetting gestures over it step `setting`, and a tap or the
 /// bar's 「閉じる」 leaves the mode. The bottom row's camera sets `takingPhoto`, which covers the
-/// page with `camera`'s screen until it takes a photo or is cancelled. A tap on a mention of one of
+/// page with `camera`'s screen until it takes a photo or is cancelled. Its microphone opens the
+/// recording sheet, and the recording kept goes into the body where the caret was, or at its end. A tap on a mention of one of
 /// `others` in the body calls `open` with it.
 struct WritingScreen: View {
   let writing: Writing
@@ -47,16 +49,19 @@ struct WritingScreen: View {
   let photoTaken: (UIImage) -> Void
   @State private var titleCutOff: CGFloat = 0
   @State private var keyboardShown = false
+  @State private var recording: RecordingSession?
+  @State private var editor = EditorHandle()
   /// Found once per body and set of others, not at every update: the scroll updates the screen
   /// each frame. While the body changes, found once it rests for `FoundMentions.rest`.
   @State private var found: FoundMentions?
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.recordings) private var recordings
 
   var body: some View {
     GeometryReader { proxy in
       WritingPage(
         writing: writing, found: found, edit: edit, photos: photos,
-        width: proxy.size.width, scrolls: !typesetting,
+        width: proxy.size.width, scrolls: !typesetting, editor: editor,
         back: { dismiss() }, titleCutOff: { titleCutOff = $0 }
       )
       // Scrolls under the status bar, as the page's insets let it.
@@ -115,8 +120,12 @@ struct WritingScreen: View {
         // scroll offset isn't clamped. The bar lies over it.
         let row = BottomRow(
           width: proxy.size.width, cameraAvailable: camera.isAvailable,
-          keyboardShown: keyboardShown,
-          takePhoto: { takingPhoto = true },
+          microphoneAvailable: recordings != nil, keyboardShown: keyboardShown,
+          takePhoto: {
+            recordings?.playback.stop()
+            takingPhoto = true
+          },
+          record: record,
           adjustTypesetting: {
             closeKeyboard()
             withAnimation { typesetting = true }
@@ -149,12 +158,27 @@ struct WritingScreen: View {
         },
         { takingPhoto = false })
     }
+    .sheet(item: $recording) { session in
+      RecordingSheet(session: session) { recording = nil }
+        // Closed by a drag, before there is sound to lose.
+        .onDisappear(perform: session.discard)
+    }
+    .onDisappear { recordings?.playback.stop() }
     .environment(\.bodySetting, setting)
     .toolbar(.hidden, for: .navigationBar)
   }
 
   private func keyboard(_ name: Notification.Name) -> NotificationCenter.Publisher {
     NotificationCenter.default.publisher(for: name)
+  }
+
+  private func record() {
+    guard let recordings else { return }
+    recordings.playback.stop()
+    let place = editor.caret
+    recording = RecordingSession(microphone: recordings.microphone, store: recordings.store) {
+      [editor] id in editor.insert(id, at: place)
+    }
   }
 
   private func closeKeyboard() {
@@ -169,14 +193,16 @@ struct WritingScreen: View {
   }
 }
 
-/// The camera on the leading margin with the underlined 「組版を調整」 beside it, and, while
-/// `keyboardShown`, a button on the trailing margin that closes the keyboard. The camera is dimmed
-/// where there is none.
+/// The camera on the leading margin with the microphone and the underlined 「組版を調整」 beside it, and, while
+/// `keyboardShown`, a button on the trailing margin that closes the keyboard. The camera and the
+/// microphone are dimmed where there is none.
 struct BottomRow: View {
   let width: CGFloat
   let cameraAvailable: Bool
+  let microphoneAvailable: Bool
   let keyboardShown: Bool
   let takePhoto: () -> Void
+  let record: () -> Void
   let adjustTypesetting: () -> Void
   let closeKeyboard: () -> Void
   @EnvironmentTypeScale private var scale
@@ -187,12 +213,20 @@ struct BottomRow: View {
     // would push them past the screen's edge.
     let edge = max(0, margin - TextButtonStyle.minimumSide / 2)
     HStack(spacing: scale.space(.s)) {
-      Button(action: takePhoto) {
-        Image(systemName: "camera")
+      HStack(spacing: 0) {
+        Button(action: takePhoto) {
+          Image(systemName: "camera").dynamicTypeSize(...Self.largestIcon)
+        }
+        .buttonStyle(.text)
+        .disabled(!cameraAvailable)
+        .accessibilityLabel("写真を撮る")
+        Button(action: record) {
+          Image(systemName: "mic").dynamicTypeSize(...Self.largestIcon)
+        }
+        .buttonStyle(.text)
+        .disabled(!microphoneAvailable)
+        .accessibilityLabel("録音する")
       }
-      .buttonStyle(.text)
-      .disabled(!cameraAvailable)
-      .accessibilityLabel("写真を撮る")
       .padding(.leading, edge)
       Button(action: adjustTypesetting) {
         ButtonLabel("組版を調整")
@@ -204,7 +238,7 @@ struct BottomRow: View {
       Spacer(minLength: 0)
       if keyboardShown {
         Button(action: closeKeyboard) {
-          Image(systemName: "keyboard.chevron.compact.down")
+          Image(systemName: "keyboard.chevron.compact.down").dynamicTypeSize(...Self.largestIcon)
         }
         .buttonStyle(.text)
         .accessibilityLabel("キーボードを閉じる")
@@ -213,6 +247,9 @@ struct BottomRow: View {
     }
     .background(Color(.systemBackground))
   }
+
+  /// Icons grow no further, so the label keeps its room between them.
+  private static let largestIcon = DynamicTypeSize.accessibility1
 }
 
 /// The page laid out across a screen `width` wide, scrolling while `scrolls`: the back mark, then
@@ -227,21 +264,25 @@ struct WritingPage: View {
   let photos: [PagePhoto]
   let width: CGFloat
   var scrolls = true
+  var editor: EditorHandle?
   let back: () -> Void
   let titleCutOff: (CGFloat) -> Void
   @EnvironmentTypeScale private var scale
 
   var body: some View {
     let area = scale.typeArea(width: width)
-    let text = WritingText(title: writing.title, body: writing.body, links: writing.links)
+    let text = WritingText(
+      title: writing.title, body: writing.body, links: writing.links,
+      recordings: writing.recordings)
     WritingEditor(
       writing: text, found: found, scrolls: scrolls, bottomMargin: EdgeFade.height(scale),
-      titleCutOff: titleCutOff
+      titleCutOff: titleCutOff, handle: editor
     ) { text in
       edit {
         $0.title = text.title
         $0.body = text.body
         $0.links = text.links
+        $0.recordings = text.recordings
       }
     } top: {
       let markWidth = 15 * scale.scale
