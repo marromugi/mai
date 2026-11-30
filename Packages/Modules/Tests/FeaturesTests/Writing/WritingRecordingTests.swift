@@ -93,7 +93,7 @@ struct WritingRecordingTests {
     let edited = Edited(writing("一行\n\(mark)\n二行", at: 3))
     let page = HostedPage(edited.page(EditorHandle()))
     let editor = try editor(in: page)
-    editor.pasteboard = UIPasteboard.withUniqueName()
+    editor.ownPasteboard = UIPasteboard.withUniqueName()
     defer { UIPasteboard.remove(withName: editor.pasteboard.name) }
     editor.becomeFirstResponder()
     editor.selectedRange = NSRange(location: 4, length: 3)
@@ -117,12 +117,18 @@ struct WritingRecordingTests {
     #expect(edited.writing.recordings == [BodyRecording(id: id, location: 3)])
   }
 
+  /// The page's editor copies to the device's pasteboard.
+  @Test func thePageCopiesToTheDevicesPasteboard() throws {
+    let editor = try editor(in: HostedPage(Edited(writing("\(mark)", at: 0)).page(EditorHandle())))
+    #expect(editor.pasteboard === UIPasteboard.general)
+  }
+
   /// A recording copied is pasted as another player of it; in the title only its text is.
   @Test func aRecordingIsCopied() throws {
     let edited = Edited(writing("\(mark)\n二行", at: 0))
     let page = HostedPage(edited.page(EditorHandle()))
     let editor = try editor(in: page)
-    editor.pasteboard = UIPasteboard.withUniqueName()
+    editor.ownPasteboard = UIPasteboard.withUniqueName()
     defer { UIPasteboard.remove(withName: editor.pasteboard.name) }
     editor.selectedRange = NSRange(location: 2, length: 1)
     editor.copy(nil)
@@ -145,7 +151,7 @@ struct WritingRecordingTests {
     let edited = Edited(writing("一行\n\(mark)\n二行", at: 3))
     let page = HostedPage(edited.page(EditorHandle()))
     let editor = try editor(in: page)
-    editor.pasteboard = UIPasteboard.withUniqueName()
+    editor.ownPasteboard = UIPasteboard.withUniqueName()
     defer { UIPasteboard.remove(withName: editor.pasteboard.name) }
     editor.selectedRange = NSRange(location: 0, length: 9)
     editor.cut(nil)
@@ -163,7 +169,7 @@ struct WritingRecordingTests {
     let edited = Edited(writing("\(mark)\n二行", at: 0))
     let page = HostedPage(edited.page(EditorHandle()))
     let editor = try editor(in: page)
-    editor.pasteboard = UIPasteboard.withUniqueName()
+    editor.ownPasteboard = UIPasteboard.withUniqueName()
     defer { UIPasteboard.remove(withName: editor.pasteboard.name) }
     editor.selectedRange = NSRange(location: 4, length: 2)
     #expect(!editor.copyWithRecordings())
@@ -189,7 +195,7 @@ struct WritingRecordingTests {
         recordings: [BodyRecording(id: id, location: 0), BodyRecording(id: shown, location: 2)]))
     let page = HostedPage(edited.page(EditorHandle()))
     let editor = try editor(in: page)
-    editor.pasteboard = UIPasteboard.withUniqueName()
+    editor.ownPasteboard = UIPasteboard.withUniqueName()
     defer { UIPasteboard.remove(withName: editor.pasteboard.name) }
     editor.selectedRange = NSRange(location: 1, length: 3)
     editor.cut(nil)

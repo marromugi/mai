@@ -11,8 +11,8 @@ nonisolated struct CopiedText: Codable, Equatable {
 }
 
 extension PlaceholderTextView {
-  /// Copies the selection with its recordings, and as text without them for elsewhere. False, and
-  /// nothing copied, when it has none.
+  /// Copies the selection with its recordings, and as text without them for elsewhere. False when it
+  /// has none, or the pasteboard didn't take them.
   func copyWithRecordings() -> Bool {
     let selection = selectedRange
     let recordings = textRecordings.filter { NSLocationInRange($0.location, selection) }
@@ -26,7 +26,7 @@ extension PlaceholderTextView {
     let plain = textStorage.attributedSubstring(from: selection)
       .withoutObjects(keepingRecordings: .none)
     pasteboard.items = [[CopiedText.type: data, "public.utf8-plain-text": plain.string]]
-    return true
+    return pasteboard.contains(pasteboardTypes: [CopiedText.type])
   }
 
   /// What was copied with its recordings, as text to paste; nil when it is something else.

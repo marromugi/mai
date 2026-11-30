@@ -793,7 +793,9 @@ final class PlaceholderTextView: UITextView {
     laidOut()
   }
 
-  var pasteboard = UIPasteboard.general
+  /// What is copied to and pasted from in place of the device's.
+  var ownPasteboard: UIPasteboard?
+  var pasteboard: UIPasteboard { ownPasteboard ?? .general }
 
   override func copy(_ sender: Any?) {
     if !copyWithRecordings() { super.copy(sender) }
