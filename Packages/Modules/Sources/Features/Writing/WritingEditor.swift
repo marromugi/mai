@@ -10,7 +10,7 @@ import UIKit
 /// the tertiary colour while it is empty; the lines after it are the body, set as `Text(body:)`
 /// sets it, `scale.space(.m)` below the title, as the page set them apart. Whatever the edit — a
 /// line deleted, a line break typed or taken out — the first line is the title. `changed` hears the
-/// title, body and links after each edit, except while text is being composed (marked) by an input
+/// title, body, links and recordings after each edit, except while text is being composed (marked) by an input
 /// method: it hears them once composing ends, or when the editor goes away mid-composition.
 ///
 /// The body's links are drawn as `Text(body:links:)` draws them; the title takes none. The mentions
@@ -19,13 +19,15 @@ import UIKit
 /// `openURL`; with a caret, a tap moves it as on any text. VoiceOver offers each as an action.
 /// Pasting a web address over selected body text links it; with nothing selected in the body, a
 /// sheet asks for a title, and the title goes in at the caret, linked. In the title a web address
-/// goes in as text.
+/// goes in as text. A recording in the body is its player, on a line of its own unless text is
+/// joined to it, and is copied, cut and pasted with the text around it.
 struct WritingEditor<Top: View, Bottom: View>: View {
   let writing: WritingText
   var found: FoundMentions?
   var scrolls = true
   var bottomMargin: CGFloat = 0
   var titleCutOff: (CGFloat) -> Void = { _ in }
+  var handle: EditorHandle?
   let changed: (WritingText) -> Void
   @ViewBuilder let top: Top
   @ViewBuilder let bottom: Bottom
@@ -42,7 +44,8 @@ struct WritingEditor<Top: View, Bottom: View>: View {
     WritingTextView(
       writing: writing, found: found, askTitle: { asking = $0 }, changed: changed,
       open: { openURL($0) }, lines: lines, scrolls: scrolls, bottomMargin: bottomMargin,
-      titleCutOff: titleCutOff, top: AnyView(top.environment(\.self, environment)),
+      titleCutOff: titleCutOff, handle: handle, environment: environment,
+      top: AnyView(top.environment(\.self, environment)),
       bottom: AnyView(bottom.environment(\.self, environment))
     )
     .sheet(item: $asking) { request in
@@ -100,6 +103,25 @@ enum LineRole: String {
   case body
 }
 
+/// Reaches a page's editor from around it.
+final class EditorHandle {
+  fileprivate weak var view: PlaceholderTextView?
+  fileprivate weak var coordinator: WritingTextView.Coordinator?
+
+  /// Where the caret is in the text, or the selection's end, in UTF-16 offsets; nil while there is
+  /// neither.
+  var caret: Int? {
+    guard let view, view.isFirstResponder else { return nil }
+    return NSMaxRange(view.selectedRange)
+  }
+
+  /// Puts the recording with `id` in at `place`, as `Coordinator.insert(_:at:in:)` does.
+  func insert(_ id: UUID, at place: Int?) {
+    guard let view, let coordinator else { return }
+    coordinator.insert(id, at: place, in: view)
+  }
+}
+
 /// A pasted web address waiting for the title it goes in under; `answer` hears the title, or nil
 /// when none is given.
 struct TitleRequest: Identifiable {
@@ -118,6 +140,8 @@ struct WritingTextView: UIViewControllerRepresentable {
   let scrolls: Bool
   let bottomMargin: CGFloat
   let titleCutOff: (CGFloat) -> Void
+  let handle: EditorHandle?
+  let environment: EnvironmentValues
   let top: AnyView
   let bottom: AnyView
 
@@ -146,6 +170,13 @@ struct WritingTextView: UIViewControllerRepresentable {
     context.coordinator.changed = changed
     context.coordinator.askTitle = askTitle
     view.open = open
+    view.player = { [environment] id in
+      AnyView(
+        RecordingPlayer(id: id, recordings: environment.recordings)
+          .environment(\.bodySetting, environment.bodySetting))
+    }
+    handle?.view = view
+    handle?.coordinator = context.coordinator
     page.show(top: top, bottom: bottom)
     page.titleCutOff = titleCutOff
     page.bottomMargin = bottomMargin
@@ -159,7 +190,7 @@ struct WritingTextView: UIViewControllerRepresentable {
     }
   }
 
-  /// Sets the text and its links again, when they or the type have changed.
+  /// Sets the text, its links and its recordings again, when they or the type have changed.
   private func restyle(_ view: PlaceholderTextView, context: Context) {
     guard view.lines != lines || view.writing != writing else { return }
     view.restyling = true
@@ -178,6 +209,11 @@ struct WritingTextView: UIViewControllerRepresentable {
       lines.body, range: NSRange(location: bodyStart, length: styled.length - bodyStart))
     for link in writing.textLinks {
       styled.addAttributes(.bodyLink(link.url), range: NSRange(link.range))
+    }
+    for recording in writing.textRecordings {
+      styled.addAttribute(
+        .attachment, value: view.attachment(for: recording.id),
+        range: NSRange(location: recording.location, length: 1))
     }
     view.attributedText = styled
     var placeholderAttributes = lines.title(spacing: 0)
@@ -249,15 +285,22 @@ struct WritingTextView: UIViewControllerRepresentable {
 
     /// A web address pasted or dropped into the body, and nothing else, goes to
     /// `paste(_:into:askingTitle:)` at `textRange`; other text, and anything put in the title, goes
-    /// in as text, with the links it was dragged with that land in the body. Returns the range the
-    /// text now covers.
+    /// in as text, with the links and recordings it came with that land in the body, and nothing
+    /// else that stands for an object. A paste that would take a recording into the title is
+    /// dropped. Returns the range the text now covers, or the range given when nothing went in.
     func textPasteConfigurationSupporting(
       _ supporting: any UITextPasteConfigurationSupporting,
       performPasteOf attributedString: NSAttributedString, to textRange: UITextRange
     ) -> UITextRange {
       guard let view = supporting as? PlaceholderTextView else { return textRange }
-      let attributedString = attributedString.withLineBreaks
       let start = view.offset(from: view.beginningOfDocument, to: textRange.start)
+      let attributedString = attributedString.withLineBreaks.withoutObjects(
+        keepingRecordings: start >= view.bodyStart ? .all : .afterTheFirstLine)
+      let replaced = NSRange(
+        location: start, length: view.offset(from: textRange.start, to: textRange.end))
+      guard !view.joinsARecordingToTheTitle(replaced, by: attributedString.string) else {
+        return textRange
+      }
       if start >= view.bodyStart, let url = URL(pastedLink: attributedString.string) {
         let length = view.offset(from: textRange.start, to: textRange.end)
         view.selectedRange = NSRange(location: start, length: length)
@@ -265,12 +308,26 @@ struct WritingTextView: UIViewControllerRepresentable {
         return textRange
       }
       view.replace(textRange, withText: attributedString.string)
+      if attributedString.holdsARecording {
+        // The text system gives what it puts in the link around it.
+        let now = NSRange(location: start, length: attributedString.length)
+        view.textStorage.removeAttribute(.bodyLink, range: now)
+        view.textStorage.removeAttribute(.underlineStyle, range: now)
+      }
       attributedString.enumerateAttribute(
         .bodyLink, in: NSRange(location: 0, length: attributedString.length)
       ) { value, range, _ in
         guard let url = value as? URL else { return }
         view.textStorage.addAttributes(
           .bodyLink(url), range: NSRange(location: start + range.location, length: range.length))
+      }
+      attributedString.enumerateAttribute(
+        .attachment, in: NSRange(location: 0, length: attributedString.length)
+      ) { value, range, _ in
+        guard let attachment = value as? RecordingAttachment else { return }
+        view.textStorage.addAttribute(
+          .attachment, value: view.attachment(for: attachment.id),
+          range: NSRange(location: start + range.location, length: 1))
       }
       Self.keepTheLinesRoles(in: view)
       changed(view.writing)
@@ -316,6 +373,30 @@ struct WritingTextView: UIViewControllerRepresentable {
         })
     }
 
+    /// Puts the recording with `id` in at `place` in the text, or at its end without one, on a line
+    /// of its own in the body, with the caret on the line after it. Undo takes it back out.
+    func insert(_ id: UUID, at place: Int?, in view: PlaceholderTextView) {
+      let string = view.text as NSString
+      let bodyStart = view.bodyStart
+      let start = min(max(place ?? string.length, bodyStart), string.length)
+      let startsLine = start >= bodyStart && string.character(at: start - 1) == Self.lineBreak
+      let endsLine = start < string.length && string.character(at: start) == Self.lineBreak
+      let inserted = NSMutableAttributedString(
+        string: (startsLine ? "" : "\n") + BodyRecording.character + (endsLine ? "" : "\n"))
+      let at = startsLine ? 0 : 1
+      inserted.addAttribute(
+        .attachment, value: view.attachment(for: id), range: NSRange(location: at, length: 1))
+      guard let position = view.position(from: view.beginningOfDocument, offset: start),
+        let range = view.textRange(from: position, to: position)
+      else {
+        preconditionFailure("The place a recording goes in is not in the text view.")
+      }
+      _ = textPasteConfigurationSupporting(view, performPasteOf: inserted, to: range)
+      view.selectedRange = NSRange(location: start + at + 2, length: 0)
+    }
+
+    private static let lineBreak = ("\n" as NSString).character(at: 0)
+
     /// Gives `range` of `view`'s text the attributes `styled` has, as one change undo takes back.
     private func restyle(
       _ range: NSRange, in view: PlaceholderTextView, as styled: NSAttributedString
@@ -333,13 +414,16 @@ struct WritingTextView: UIViewControllerRepresentable {
       changed(view.writing)
     }
 
-    /// Text with another kind of line break goes in with `"\n"` in its place, through the text
+    /// An edit that would take a recording into the title is dropped: the title holds none. Text
+    /// with another kind of line break goes in with `"\n"` in its place, through the text
     /// input system, so undo takes it back as typed.
     func textView(
       _ view: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String
     ) -> Bool {
       let lineBreaks = text.withLineBreaks
-      guard lineBreaks != text, let view = view as? PlaceholderTextView else { return true }
+      guard let view = view as? PlaceholderTextView else { return true }
+      guard !view.joinsARecordingToTheTitle(range, by: lineBreaks) else { return false }
+      guard lineBreaks != text else { return true }
       let begin = view.beginningOfDocument
       guard let from = view.position(from: begin, offset: range.location),
         let to = view.position(from: from, offset: range.length),
@@ -437,6 +521,46 @@ extension NSAttributedString {
       copy.replaceCharacters(in: NSRange(character, in: string), with: "\n")
     }
     return copy
+  }
+}
+
+extension PlaceholderTextView {
+  /// What stands in the text for the recording with `id`.
+  func attachment(for id: UUID) -> RecordingAttachment {
+    guard let lines else {
+      preconditionFailure("A recording is put in text whose lines aren't set.")
+    }
+    let gap = lines.scale.space(.s)
+    let shift = (lines.scale.lineHeight(.body) - lines.scale.size(.body)) / 2
+    return RecordingAttachment(
+      id: id, height: RecordingPlayer.height(lines.scale) + gap * 2,
+      descender: lines.scale.font(.body, in: lines.families).descender
+    ) { [weak self] in
+      // Text sits low in its line, so the player sits as much lower, as far from the text above it
+      // as from the text below.
+      AnyView(
+        self?.player(id).frame(maxWidth: .infinity, maxHeight: .infinity).offset(y: shift))
+    }
+  }
+
+  /// Whether `text` put in place of `range` would leave a recording in the first line.
+  func joinsARecordingToTheTitle(_ range: NSRange, by text: String) -> Bool {
+    let string = self.text as NSString
+    guard range.location < bodyStart, NSMaxRange(range) >= bodyStart, !text.contains("\n") else {
+      return false
+    }
+    let rest = NSRange(location: NSMaxRange(range), length: string.length - NSMaxRange(range))
+    let lineBreak = string.range(of: "\n", range: rest)
+    let end = lineBreak.location == NSNotFound ? string.length : lineBreak.location
+    var found = false
+    textStorage.enumerateAttribute(
+      .attachment, in: NSRange(location: rest.location, length: end - rest.location)
+    ) { value, _, stop in
+      guard value is RecordingAttachment else { return }
+      found = true
+      stop.pointee = true
+    }
+    return found
   }
 }
 
@@ -649,6 +773,8 @@ extension PlaceholderTextView: @preconcurrency NSTextStorageDelegate {
 /// `open`.
 final class PlaceholderTextView: UITextView {
   var open: (URL) -> Void = { _ in }
+  /// The player of the recording with an ID, in the environment last shown.
+  var player: (UUID) -> AnyView = { _ in AnyView(EmptyView()) }
 
   /// Views placed in the text view over its insets, whose touches are theirs alone.
   var hosted: [UIView] = []
@@ -672,6 +798,42 @@ final class PlaceholderTextView: UITextView {
     laidOut()
   }
 
+  /// What is copied to and pasted from in place of the device's.
+  var ownPasteboard: UIPasteboard?
+  var pasteboard: UIPasteboard { ownPasteboard ?? .general }
+
+  override func copy(_ sender: Any?) {
+    if !copyWithRecordings() { super.copy(sender) }
+  }
+
+  override func cut(_ sender: Any?) {
+    guard let range = selectedTextRange, copyWithRecordings() else {
+      super.cut(sender)
+      return
+    }
+    guard delegate?.textView?(self, shouldChangeTextIn: selectedRange, replacementText: "") != false
+    else { return }
+    replace(range, withText: "")
+  }
+
+  override func paste(_ sender: Any?) {
+    guard let range = selectedTextRange, let copied = copiedWithRecordings else {
+      super.paste(sender)
+      return
+    }
+    _ = pasteDelegate?.textPasteConfigurationSupporting?(self, performPasteOf: copied, to: range)
+  }
+
+  /// A recording copied alone has no text to paste, so UIKit wouldn't offer to.
+  override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+    if action == #selector(paste(_:)), isEditable,
+      pasteboard.contains(pasteboardTypes: [CopiedText.type])
+    {
+      return true
+    }
+    return super.canPerformAction(action, withSender: sender)
+  }
+
   override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
     takes(recognizer, at: recognizer.location(in: self))
       && super.gestureRecognizerShouldBegin(recognizer)
@@ -681,7 +843,8 @@ final class PlaceholderTextView: UITextView {
   /// nowhere over a hosted view, so a tap there is the view's and doesn't put the caret in.
   func takes(_ recognizer: UIGestureRecognizer, at point: CGPoint) -> Bool {
     if recognizer === panGestureRecognizer { return scrolls }
-    return recognizer.view !== self || !hosted.contains { !$0.isHidden && $0.frame.contains(point) }
+    guard recognizer.view === self else { return true }
+    return !hosted.contains { !$0.isHidden && $0.frame.contains(point) }
   }
 
   /// Whether a drag scrolls the page. Not `isScrollEnabled`, which scrolls a text view to its top.
@@ -760,18 +923,18 @@ final class PlaceholderTextView: UITextView {
     WritingTextView.Coordinator.typeInTheLinesRole(in: self)
   }
 
-  /// The title, body, and links the text holds, read once per edit.
+  /// The title, body, links, and recordings the text holds, read once per edit.
   var writing: WritingText {
     if textStorage.delegate !== self {
       textStorage.delegate = self
     }
     if let read { return read }
-    let writing = WritingText(text: text, links: textLinks)
+    let writing = WritingText(text: text, links: textLinks, recordings: textRecordings)
     read = writing
     return writing
   }
 
-  /// The text's title, body, and links as last read, until the text storage is next edited.
+  /// The text's title, body, links, and recordings as last read, until the text storage is next edited.
   fileprivate var read: WritingText?
 
   /// Where the body starts: after the first line break, or past the end when there is none.
@@ -842,6 +1005,14 @@ final class PlaceholderTextView: UITextView {
       let font = line.attributedString.attribute(
         .font, at: line.characterRange.location, effectiveRange: nil) as? UIFont
     else { return typeExtent(of: lines.body, onLineAt: top) }
+    if line.attributedString.attribute(
+      .attachment, at: line.characterRange.location, effectiveRange: nil) is RecordingAttachment
+    {
+      // Beside a recording, at its middle.
+      let middle = top + line.typographicBounds.height / 2
+      let half = (font.ascender - font.descender) / 2
+      return (middle - half)...(middle + half)
+    }
     let baseline = top + line.glyphOrigin.y
     return (baseline - font.ascender)...(baseline - font.descender)
   }

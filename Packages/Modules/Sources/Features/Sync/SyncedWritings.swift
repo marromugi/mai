@@ -52,25 +52,29 @@ nonisolated final class SyncedWritings: PlainWritingStore {
     }
     return Writing(
       id: plain.id, title: contents.title, body: contents.body, links: contents.links,
-      photos: contents.photos, updated: plain.updated)
+      recordings: contents.recordings, photos: contents.photos, updated: plain.updated)
   }
 }
 
 extension Writing {
   /// What a writing seals for the server: everything but its ID and updated time, which the
   /// sealed writing carries in its header. Every device reads it, so a field is only ever added,
-  /// and a device ignores the ones it doesn't know. Links and photos are read as `Writing` reads
-  /// them. The photos are their IDs alone: each photo is kept apart from the writing.
+  /// and a device ignores the ones it doesn't know. Links, recordings, and photos are read
+  /// as `Writing` reads them. The photos are their IDs alone and the recordings their IDs and
+  /// places: what each holds is kept apart from the writing. A writing with no recordings seals to
+  /// the bytes it did before there were any, as the sync compares them.
   nonisolated struct Contents: Codable, Equatable {
     let title: String
     let body: String
     let links: [BodyLink]
+    let recordings: [BodyRecording]
     let photos: [UUID]
 
     init(_ writing: Writing) {
       title = writing.title
       body = writing.body
       links = writing.links
+      recordings = writing.recordings
       photos = writing.photos
     }
 
@@ -80,7 +84,21 @@ extension Writing {
       body = try container.decode(String.self, forKey: .body)
       let saved = (try? container.decodeIfPresent([ReadableLink].self, forKey: .links)) ?? nil
       links = (saved ?? []).compactMap(\.link).fitted(to: body)
+      recordings = container.recordings(forKey: .recordings, in: body)
       photos = container.photoIDs(forKey: .photos)
+    }
+
+    func encode(to encoder: any Encoder) throws {
+      var container = encoder.container(keyedBy: CodingKeys.self)
+      try container.encode(title, forKey: .title)
+      try container.encode(body, forKey: .body)
+      try container.encode(links, forKey: .links)
+      if !recordings.isEmpty { try container.encode(recordings, forKey: .recordings) }
+      try container.encode(photos, forKey: .photos)
+    }
+
+    private enum CodingKeys: CodingKey {
+      case title, body, links, recordings, photos
     }
 
     func encoded() throws -> Data {

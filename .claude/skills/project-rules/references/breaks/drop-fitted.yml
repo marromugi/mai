@@ -1,0 +1,5 @@
+id: drop-fitted
+language: Swift
+rule:
+  pattern: '$X.fitted(to: $B)'
+fix: $X

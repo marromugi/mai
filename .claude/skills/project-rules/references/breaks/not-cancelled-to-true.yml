@@ -1,0 +1,5 @@
+id: not-cancelled-to-true
+language: Swift
+rule:
+  pattern: '!Task.isCancelled'
+fix: 'true'

@@ -236,8 +236,8 @@ private func assertBottomRow(
 ) {
   assertSnapshot(
     of: BottomRow(
-      width: 402, cameraAvailable: true, keyboardShown: keyboardShown, takePhoto: {},
-      adjustTypesetting: {}, closeKeyboard: {}
+      width: 402, cameraAvailable: true, microphoneAvailable: true, keyboardShown: keyboardShown,
+      takePhoto: {}, record: {}, adjustTypesetting: {}, closeKeyboard: {}
     )
     .frame(width: 402)
     .dynamicTypeSize(size)
