@@ -83,12 +83,11 @@ struct WritingScreen: View {
       }
       .overlay(alignment: .top) {
         // Faded by the scroll, not animated: an animation running as the mode starts moves the
-        // page.
+        // page. Away while the keyboard is up.
         if titleCutOff > 0 {
           let shown = keyboardShown ? 0 : titleCutOff
           WritingHeader(title: writing.title, width: proxy.size.width, close: { dismiss() })
             .opacity(shown)
-            .animation(.easeInOut, value: keyboardShown)
             // Taken in only once whole, so a faint bar neither closes the page nor holds a drag.
             .allowsHitTesting(shown == 1)
             .accessibilityHidden(shown < 1)
@@ -116,8 +115,9 @@ struct WritingScreen: View {
         }
       }
       .safeAreaInset(edge: .bottom, spacing: 0) {
-        // Hidden, not removed: the row sets the inset's height in and out of the mode, so the
-        // scroll offset isn't clamped. The bar lies over it.
+        // Hidden, not removed, in the mode: the row sets the inset's height in and out of it, so
+        // the scroll offset isn't clamped. The bar lies over it. Removed while the keyboard is up,
+        // so its height goes to the page.
         let row = BottomRow(
           width: proxy.size.width, cameraAvailable: camera.isAvailable,
           takePhoto: { takingPhoto = true },
