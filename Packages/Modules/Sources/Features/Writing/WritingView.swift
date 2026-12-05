@@ -30,7 +30,8 @@ struct WritingView: View {
 
 /// The writing's page, with its `photos`, in or out of the typesetting mode. The title and body are
 /// editable and each change goes to `edit`. As the title scrolls
-/// off the top, the header fades in to stand in for it. In the mode the page stops scrolling and lifts off the desk
+/// off the top, the header fades in to stand in for it. While the keyboard is up, the header and
+/// the bottom row fade out and a button over the page's bottom trailing corner closes it. In the mode the page stops scrolling and lifts off the desk
 /// above the typesetting bar, the typesetting gestures over it step `setting`, and a tap or the
 /// bar's 「閉じる」 leaves the mode. The bottom row's camera sets `takingPhoto`, which covers the
 /// page with `camera`'s screen until it takes a photo or is cancelled. Its microphone opens the
@@ -91,13 +92,20 @@ struct WritingScreen: View {
       }
       .overlay(alignment: .top) {
         // Faded by the scroll, not animated: an animation running as the mode starts moves the
-        // page.
+        // page. Away while the keyboard is up.
         if titleCutOff > 0 {
+          let shown = keyboardShown ? 0 : titleCutOff
           WritingHeader(title: writing.title, width: proxy.size.width, close: { dismiss() })
-            .opacity(titleCutOff)
+            .opacity(shown)
             // Taken in only once whole, so a faint bar neither closes the page nor holds a drag.
-            .allowsHitTesting(titleCutOff == 1)
-            .accessibilityHidden(titleCutOff < 1)
+            .allowsHitTesting(shown == 1)
+            .accessibilityHidden(shown < 1)
+        }
+      }
+      .overlay(alignment: .top) {
+        if keyboardShown {
+          StatusBarFade()
+            .transition(.opacity)
         }
       }
       .accessibilityHidden(typesetting)
@@ -116,11 +124,12 @@ struct WritingScreen: View {
         }
       }
       .safeAreaInset(edge: .bottom, spacing: 0) {
-        // Hidden, not removed: the row sets the inset's height in and out of the mode, so the
-        // scroll offset isn't clamped. The bar lies over it.
+        // Hidden, not removed, in the mode: the row sets the inset's height in and out of it, so
+        // the scroll offset isn't clamped. The bar lies over it. Removed while the keyboard is up,
+        // so its height goes to the page.
         let row = BottomRow(
           width: proxy.size.width, cameraAvailable: camera.isAvailable,
-          microphoneAvailable: recordings != nil, keyboardShown: keyboardShown,
+          microphoneAvailable: recordings != nil,
           takePhoto: {
             recordings?.playback.stop()
             takingPhoto = true
@@ -129,13 +138,13 @@ struct WritingScreen: View {
           adjustTypesetting: {
             closeKeyboard()
             withAnimation { typesetting = true }
-          },
-          closeKeyboard: closeKeyboard)
+          })
         Group {
           if typesetting {
             row.hidden()
-          } else {
+          } else if !keyboardShown {
             row
+              .transition(.opacity)
           }
         }
         .overlay {
@@ -146,10 +155,20 @@ struct WritingScreen: View {
           }
         }
       }
+      .overlay(alignment: .bottomTrailing) {
+        if keyboardShown {
+          CloseKeyboardButton(width: proxy.size.width, close: closeKeyboard)
+            .transition(.opacity)
+        }
+      }
     }
     .background(Color(.secondarySystemBackground), ignoresSafeAreaEdges: .all)
-    .onReceive(keyboard(UIResponder.keyboardWillShowNotification)) { _ in keyboardShown = true }
-    .onReceive(keyboard(UIResponder.keyboardWillHideNotification)) { _ in keyboardShown = false }
+    .onReceive(keyboard(UIResponder.keyboardWillShowNotification)) { _ in
+      withAnimation(.easeInOut) { keyboardShown = true }
+    }
+    .onReceive(keyboard(UIResponder.keyboardWillHideNotification)) { _ in
+      withAnimation(.easeInOut) { keyboardShown = false }
+    }
     .fullScreenCover(isPresented: $takingPhoto) {
       camera.screen(
         { photo in
@@ -196,18 +215,52 @@ struct WritingScreen: View {
   }
 }
 
-/// The camera on the leading margin with the microphone and the underlined 「組版を調整」 beside it, and, while
-/// `keyboardShown`, a button on the trailing margin that closes the keyboard. The camera and the
-/// microphone are dimmed where there is none.
+/// A round glass button that closes the keyboard, centred on the trailing margin line unless that
+/// would push it past the screen's edge.
+private struct CloseKeyboardButton: View {
+  let width: CGFloat
+  let close: () -> Void
+  @EnvironmentTypeScale private var scale
+
+  var body: some View {
+    let margin = scale.typeArea(width: width).margin
+    Button(action: close) {
+      Image(systemName: "keyboard.chevron.compact.down")
+        .font(.body.weight(.medium))
+        .foregroundStyle(.secondary)
+        .frame(width: TextButtonStyle.minimumSide, height: TextButtonStyle.minimumSide)
+        .contentShape(.circle)
+    }
+    .buttonStyle(.plain)
+    .glassEffect(.regular.interactive(), in: .circle)
+    .accessibilityLabel("キーボードを閉じる")
+    .padding(.trailing, max(0, margin - TextButtonStyle.minimumSide / 2))
+    .padding(.bottom, scale.space(.s))
+  }
+}
+
+/// The page's background behind the status bar, fading out below it, so the body scrolling up
+/// passes under it while the header is away.
+private struct StatusBarFade: View {
+  var body: some View {
+    VStack(spacing: 0) {
+      Color.clear
+        .frame(height: 0)
+        .background(Color(.systemBackground), ignoresSafeAreaEdges: .top)
+      EdgeFade(edge: .top)
+    }
+  }
+}
+
+/// The camera on the leading margin with the microphone and the underlined 「組版を調整」 beside
+/// it. The camera and the microphone are dimmed where there is none.
 struct BottomRow: View {
   let width: CGFloat
   let cameraAvailable: Bool
   let microphoneAvailable: Bool
-  let keyboardShown: Bool
   let takePhoto: () -> Void
   let record: () -> Void
   let adjustTypesetting: () -> Void
-  let closeKeyboard: () -> Void
   @EnvironmentTypeScale private var scale
 
   var body: some View {
@@ -239,14 +292,6 @@ struct BottomRow: View {
       .lineLimit(1)
       .minimumScaleFactor(0.5)
       Spacer(minLength: 0)
-      if keyboardShown {
-        Button(action: closeKeyboard) {
-          Image(systemName: "keyboard.chevron.compact.down").dynamicTypeSize(...Self.largestIcon)
-        }
-        .buttonStyle(.text)
-        .accessibilityLabel("キーボードを閉じる")
-        .padding(.trailing, edge)
-      }
     }
     .background(Color(.systemBackground))
   }

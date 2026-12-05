@@ -58,19 +58,6 @@ struct WritingModeTests {
     #expect(above.maxY - shown.maxY >= fade)
   }
 
-  /// The button that closes the keyboard shows while the keyboard is up, and goes with it.
-  @Test func theKeyboardButtonFollowsTheKeyboard() {
-    let page = HostedPage(screen(typesetting: false))
-    let without = page.image().pngData()
-    NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil)
-    page.settle()
-    assertSnapshot(
-      of: page.image(), as: .image(precision: 1, perceptualPrecision: 0.995), named: "shown")
-    NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil)
-    page.settle()
-    #expect(page.image().pngData() == without)
-  }
-
   /// At the top the title is on the page and no header shows; scrolled to the end, the header
   /// stands in for it.
   @Test(arguments: [false, true])
@@ -90,6 +77,31 @@ struct WritingModeTests {
       of: page.image(), as: .image(precision: 1, perceptualPrecision: 0.995),
       named: scrolled ? "scrolled" : "top")
   }
+
+  /// Scrolled past the title with the keyboard up, neither the header nor the bottom row shows;
+  /// with it down again, both show.
+  @Test(arguments: [true, false])
+  func theKeyboardTakesTheHeaderAndBottomRowAway(_ keyboardUp: Bool) throws {
+    let large = try #require(BodySetting(base: 24, lineHeight: 44, tracking: 200))
+    let page = HostedPage(screen(typesetting: false, setting: large).transaction { $0.animation = nil })
+    defer { postKeyboard(shown: false) }
+    let scrollView = try #require(page.scrollViews.first)
+    let end =
+      scrollView.contentSize.height + scrollView.adjustedContentInset.bottom
+      - scrollView.bounds.height
+    try #require(end > 0)
+    // Short of the end, so taking the bottom row away doesn't clamp the offset.
+    scrollView.setContentOffset(CGPoint(x: 0, y: (end / 2).rounded()), animated: false)
+    postKeyboard(shown: true)
+    page.settle()
+    if !keyboardUp {
+      postKeyboard(shown: false)
+      page.settle()
+    }
+    assertSnapshot(
+      of: page.image(), as: .image(precision: 1, perceptualPrecision: 0.995),
+      named: keyboardUp ? "up" : "downAgain")
+  }
 }
 
 private func screen(typesetting: Bool, setting: BodySetting = .standard) -> WritingScreen {
@@ -102,4 +114,12 @@ private func screen(typesetting: Bool, setting: BodySetting = .standard) -> Writ
     takingPhoto: .constant(false),
     camera: .standIn(taking: nil),
     photoTaken: { _ in })
+}
+
+/// Tells the screens that the keyboard is coming up or going down, as UIKit does.
+private func postKeyboard(shown: Bool) {
+  NotificationCenter.default.post(
+    name: shown
+      ? UIResponder.keyboardWillShowNotification : UIResponder.keyboardWillHideNotification,
+    object: nil)
 }

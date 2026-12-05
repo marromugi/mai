@@ -106,25 +106,16 @@ struct WritingPageTests {
 
   /// The camera and 「組版を調整」 side by side on the leading margin.
   @Test func bottomRow() {
-    assertBottomRow(keyboardShown: false, .light)
+    assertBottomRow(.light)
   }
 
   @Test func bottomRowInDarkMode() {
-    assertBottomRow(keyboardShown: false, .dark)
-  }
-
-  /// While the keyboard is up, the button that closes it on the trailing margin.
-  @Test func bottomRowWithTheKeyboard() {
-    assertBottomRow(keyboardShown: true, .light)
-  }
-
-  @Test func bottomRowWithTheKeyboardInDarkMode() {
-    assertBottomRow(keyboardShown: true, .dark)
+    assertBottomRow(.dark)
   }
 
   /// At the largest size 「組版を調整」 shrinks to stay on one line, and the row fits the screen.
-  @Test func bottomRowWithTheKeyboardAtTheLargestSize() {
-    assertBottomRow(keyboardShown: true, .light, .accessibility5)
+  @Test func bottomRowAtTheLargestSize() {
+    assertBottomRow(.light, .accessibility5)
   }
 
   /// The shrunk page set from the writing's body setting.
@@ -225,7 +216,6 @@ private func assertBottomFade(
 
 /// The bottom row across a 402-wide screen.
 private func assertBottomRow(
-  keyboardShown: Bool,
   _ colorScheme: ColorScheme,
   _ size: DynamicTypeSize = .large,
   fileID: StaticString = #fileID,
@@ -236,8 +226,8 @@ private func assertBottomRow(
 ) {
   assertSnapshot(
     of: BottomRow(
-      width: 402, cameraAvailable: true, microphoneAvailable: true, keyboardShown: keyboardShown,
-      takePhoto: {}, record: {}, adjustTypesetting: {}, closeKeyboard: {}
+      width: 402, cameraAvailable: true, microphoneAvailable: true,
+      takePhoto: {}, record: {}, adjustTypesetting: {}
     )
     .frame(width: 402)
     .dynamicTypeSize(size)
