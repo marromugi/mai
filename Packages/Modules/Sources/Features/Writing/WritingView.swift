@@ -63,7 +63,7 @@ struct WritingScreen: View {
       WritingPage(
         writing: writing, found: found, edit: edit, photos: photos,
         width: proxy.size.width, scrolls: !typesetting, editor: editor,
-        back: { dismiss() }, titleCutOff: { titleCutOff = $0 }
+        back: { dismiss() }, backTakesTaps: !keyboardShown, titleCutOff: { titleCutOff = $0 }
       )
       // Scrolls under the status bar, as the page's insets let it.
       .ignoresSafeArea(.container, edges: .top)
@@ -304,7 +304,8 @@ struct BottomRow: View {
 /// the title, the body with the mentions `found` in it linked, and the photos after its last
 /// paragraph, piled as one stack, on the type area, with room for the bottom fade below them at the
 /// page's end, where the caret stops too. The title and body are one editor, and each change goes to `edit`. `titleCutOff`
-/// hears how much of the title has scrolled above the page's top, from 0 to 1.
+/// hears how much of the title has scrolled above the page's top, from 0 to 1. The back mark takes
+/// no taps and is hidden from VoiceOver unless `backTakesTaps`.
 struct WritingPage: View {
   let writing: Writing
   var found: FoundMentions?
@@ -314,6 +315,7 @@ struct WritingPage: View {
   var scrolls = true
   var editor: EditorHandle?
   let back: () -> Void
+  var backTakesTaps = true
   let titleCutOff: (CGFloat) -> Void
   @EnvironmentTypeScale private var scale
 
@@ -342,6 +344,8 @@ struct WritingPage: View {
       }
       .buttonStyle(.text)
       .accessibilityLabel("戻る")
+      .allowsHitTesting(backTakesTaps)
+      .accessibilityHidden(!backTakesTaps)
       // Centred on the margin line, unless that would push it past the screen's edge.
       .padding(.leading, max(0, area.margin - max(markWidth, TextButtonStyle.minimumSide) / 2))
       .padding(.bottom, scale.space(.l))
