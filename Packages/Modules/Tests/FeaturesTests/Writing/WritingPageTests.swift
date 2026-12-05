@@ -5,6 +5,7 @@ import Typesetting
 
 @testable import Features
 
+@MainActor
 struct WritingPageTests {
   @Test func page() {
     assertPage(.large, .light)
@@ -43,8 +44,8 @@ struct WritingPageTests {
   }
 
   @Test(arguments: [DynamicTypeSize.large, .accessibility5])
-  func untitledPageKeepsTheTitleLine(_ size: DynamicTypeSize) {
-    #expect(pageHeight(title: "", size: size) == pageHeight(title: "朝", size: size))
+  func untitledPageKeepsTheTitleLine(_ size: DynamicTypeSize) throws {
+    #expect(try pageHeight(title: "", size: size) == pageHeight(title: "朝", size: size))
   }
 
   /// A larger base, a looser line height, and wider tracking from the environment.
@@ -103,6 +104,20 @@ struct WritingPageTests {
     assertBottomFade(.dark)
   }
 
+  /// The camera and 「組版を調整」 side by side on the leading margin.
+  @Test func bottomRow() {
+    assertBottomRow(.light)
+  }
+
+  @Test func bottomRowInDarkMode() {
+    assertBottomRow(.dark)
+  }
+
+  /// At the largest size 「組版を調整」 shrinks to stay on one line, and the row fits the screen.
+  @Test func bottomRowAtTheLargestSize() {
+    assertBottomRow(.light, .accessibility5)
+  }
+
   /// The shrunk page set from the writing's body setting.
   @Test func typesettingModeWithABodySetting() throws {
     let setting = try #require(BodySetting(base: 20, lineHeight: 40, tracking: 50))
@@ -124,14 +139,16 @@ private let pageWithALinkAndAMention = Writing(
     BodyLink(range: 3..<8, url: URL(string: "https://example.com/bread") ?? URL(filePath: "/"))
   ])
 
-private func pageHeight(title: String, size: DynamicTypeSize) -> CGFloat {
-  let page = WritingPage(
-    writing: Writing(title: title, body: "本文"), photos: [], width: 402, back: {},
-    titleCutOff: { _ in }
-  )
-  .dynamicTypeSize(size)
-  return UIHostingController(rootView: page)
-    .sizeThatFits(in: CGSize(width: 402, height: 8000)).height
+/// How tall the page's content is, 402 wide.
+@MainActor
+private func pageHeight(title: String, size: DynamicTypeSize) throws -> CGFloat {
+  let page = HostedPage(
+    WritingPage(
+      writing: Writing(title: title, body: "本文"), photos: [], width: 402, back: {},
+      titleCutOff: { _ in }
+    )
+    .dynamicTypeSize(size))
+  return try #require(page.scrollViews.first).contentSize.height
 }
 
 /// The header over the body it fades, at the top of a 402-wide screen.
@@ -188,6 +205,32 @@ private func assertBottomFade(
     .frame(width: 402, height: 200)
     .clipped()
     .background(Color(.systemBackground))
+    .environment(\.colorScheme, colorScheme),
+    as: .image(precision: 1, perceptualPrecision: 0.995, layout: .sizeThatFits),
+    fileID: fileID,
+    file: file,
+    testName: testName,
+    line: line,
+    column: column)
+}
+
+/// The bottom row across a 402-wide screen.
+private func assertBottomRow(
+  _ colorScheme: ColorScheme,
+  _ size: DynamicTypeSize = .large,
+  fileID: StaticString = #fileID,
+  file: StaticString = #filePath,
+  testName: String = #function,
+  line: UInt = #line,
+  column: UInt = #column
+) {
+  assertSnapshot(
+    of: BottomRow(
+      width: 402, cameraAvailable: true, microphoneAvailable: true,
+      takePhoto: {}, record: {}, adjustTypesetting: {}
+    )
+    .frame(width: 402)
+    .dynamicTypeSize(size)
     .environment(\.colorScheme, colorScheme),
     as: .image(precision: 1, perceptualPrecision: 0.995, layout: .sizeThatFits),
     fileID: fileID,

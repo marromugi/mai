@@ -37,11 +37,11 @@ nonisolated public struct WritingRow: Identifiable, Hashable, Sendable {
 }
 
 nonisolated extension WritingRow {
-  /// The row for `writing`, counting every character of its body.
+  /// The row for `writing`, counting every character of its body but those its recordings stand for.
   init(_ writing: Writing) {
     self.init(
-      id: writing.id, title: writing.title, characterCount: writing.body.count,
-      updated: writing.updated)
+      id: writing.id, title: writing.title,
+      characterCount: writing.body.count - writing.recordings.count, updated: writing.updated)
   }
 }
 

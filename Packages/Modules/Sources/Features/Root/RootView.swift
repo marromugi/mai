@@ -11,6 +11,7 @@ public struct RootView: View {
   @State private var path: [Writing.ID] = []
   @State private var settings = WritingBodySettings()
   @State private var photos: WritingPhotos
+  @State private var recordings: Recordings
   @State private var opened = Date.now
   @State private var showingSettings = false
   /// Whether the launch check is done, after which coming to the front syncs.
@@ -21,22 +22,27 @@ public struct RootView: View {
   @AppStorage(ColorTheme.key) private var theme = ColorTheme.system
   @AppStorage(StoredFontStack.key) private var fontStack = StoredFontStack.standard
 
-  /// The writings and their photos kept on the device, set in the families of `fonts`, with the
-  /// account a plan pays for when there is a server to sign in to, and synced with it while signed
-  /// in.
+  /// The writings with their recordings and photos kept on the device, set in the families of
+  /// `fonts`, with the account a plan pays for when there is a server to sign in to, and synced
+  /// with it while signed in.
   public init(fonts: FontLibrary, account: AccountModel?) {
     self.init(
-      store: FileWritingStore.onDevice, photoStore: .onDevice, fonts: fonts, account: account)
+      store: FileWritingStore.onDevice, photoStore: .onDevice, recordingStore: .onDevice,
+      fonts: fonts, account: account)
   }
 
   /// Opened on the writings in `path`, the last one on top.
   init(
-    store: any WritingStore, photoStore: PhotoStore, fonts: FontLibrary = FontLibrary(server: nil),
+    store: any WritingStore, photoStore: PhotoStore, recordingStore: RecordingStore = .onDevice,
+    fonts: FontLibrary = FontLibrary(server: nil),
     account: AccountModel? = nil, path: [Writing.ID] = []
   ) {
     self.fonts = fonts
     self.account = account
     _photos = State(initialValue: WritingPhotos(store: photoStore))
+    _recordings = State(
+      initialValue: Recordings(
+        store: recordingStore, microphone: .device, playback: RecordingPlayback()))
     let library = WritingLibrary(store: store)
     _library = State(initialValue: library)
     _sync = State(
@@ -72,6 +78,7 @@ public struct RootView: View {
           photoTaken: { image in Task { await add(image, to: id) } })
       }
     }
+    .environment(\.recordings, recordings)
     .environment(\.fontFamilies, fontStack.stack.families(from: fonts.available))
     .task {
       library.load(seedingWhenEmpty: Writing.samples(now: opened, calendar: .current))

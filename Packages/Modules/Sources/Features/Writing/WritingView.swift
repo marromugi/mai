@@ -4,7 +4,8 @@ internal import Typesetting
 /// A writing's page: its title, body, and `photos` on the type area, under a back mark, over the
 /// bottom row. The title and body are always editable, each change handed to `edit`. The row's
 /// 「組版を調整」 enters the typesetting mode, and a tap or 「閉じる」 leaves it; its camera takes a
-/// photo with `camera` and hands it to `photoTaken`. Where one of `others`' titles appears in the
+/// photo with `camera` and hands it to `photoTaken`, and its microphone makes a recording with the
+/// environment's `recordings` and puts it in the body. Where one of `others`' titles appears in the
 /// body, it links to that writing, and a tap on it calls `open` with it. The body's own links open
 /// their pages, and a web address pasted into it becomes one.
 struct WritingView: View {
@@ -29,11 +30,11 @@ struct WritingView: View {
 
 /// The writing's page, with its `photos`, in or out of the typesetting mode. The title and body are
 /// editable and each change goes to `edit`. As the title scrolls
-/// off the top, the header fades in to stand in for it. While the keyboard is up, the header and
-/// the bottom row fade out and a button over the page's bottom trailing corner closes it. In the mode the page stops scrolling and lifts off the desk
+/// off the top, the header fades in to stand in for it. In the mode the page stops scrolling and lifts off the desk
 /// above the typesetting bar, the typesetting gestures over it step `setting`, and a tap or the
 /// bar's 「閉じる」 leaves the mode. The bottom row's camera sets `takingPhoto`, which covers the
-/// page with `camera`'s screen until it takes a photo or is cancelled. A tap on a mention of one of
+/// page with `camera`'s screen until it takes a photo or is cancelled. Its microphone opens the
+/// recording sheet, and the recording kept goes into the body where the caret was, or at its end. A tap on a mention of one of
 /// `others` in the body calls `open` with it.
 struct WritingScreen: View {
   let writing: Writing
@@ -48,18 +49,23 @@ struct WritingScreen: View {
   let photoTaken: (UIImage) -> Void
   @State private var titleCutOff: CGFloat = 0
   @State private var keyboardShown = false
+  @State private var recording: RecordingSession?
+  @State private var editor = EditorHandle()
   /// Found once per body and set of others, not at every update: the scroll updates the screen
   /// each frame. While the body changes, found once it rests for `FoundMentions.rest`.
   @State private var found: FoundMentions?
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.recordings) private var recordings
 
   var body: some View {
     GeometryReader { proxy in
-      ScrollView {
-        WritingPage(
-          writing: writing, found: found, edit: edit, photos: photos,
-          width: proxy.size.width, back: { dismiss() }, titleCutOff: { titleCutOff = $0 })
-      }
+      WritingPage(
+        writing: writing, found: found, edit: edit, photos: photos,
+        width: proxy.size.width, scrolls: !typesetting, editor: editor,
+        back: { dismiss() }, titleCutOff: { titleCutOff = $0 }
+      )
+      // Scrolls under the status bar, as the page's insets let it.
+      .ignoresSafeArea(.container, edges: .top)
       .environment(\.openURL, .opening(found?.mentions ?? [], with: open))
       .task(id: MentionSource(body: writing.body, others: others)) {
         if found != nil {
@@ -71,9 +77,11 @@ struct WritingScreen: View {
         }
         found = FoundMentions(body: writing.body, mentions: writing.body.titleMentions(of: others))
       }
-      .scrollDisabled(typesetting)
-      .scrollDismissesKeyboard(.interactively)
-      .modifier(BottomEdgeFade(shown: !typesetting))
+      .overlay(alignment: .bottom) {
+        if !typesetting {
+          EdgeFade(edge: .bottom)
+        }
+      }
       .clipShape(pageShape)
       .background {
         pageShape
@@ -120,7 +128,12 @@ struct WritingScreen: View {
         // so its height goes to the page.
         let row = BottomRow(
           width: proxy.size.width, cameraAvailable: camera.isAvailable,
-          takePhoto: { takingPhoto = true },
+          microphoneAvailable: recordings != nil,
+          takePhoto: {
+            recordings?.playback.stop()
+            takingPhoto = true
+          },
+          record: record,
           adjustTypesetting: {
             closeKeyboard()
             withAnimation { typesetting = true }
@@ -148,15 +161,13 @@ struct WritingScreen: View {
         }
       }
     }
-    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) {
-      _ in
+    .background(Color(.secondarySystemBackground), ignoresSafeAreaEdges: .all)
+    .onReceive(keyboard(UIResponder.keyboardWillShowNotification)) { _ in
       withAnimation(.easeInOut) { keyboardShown = true }
     }
-    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) {
-      _ in
+    .onReceive(keyboard(UIResponder.keyboardWillHideNotification)) { _ in
       withAnimation(.easeInOut) { keyboardShown = false }
     }
-    .background(Color(.secondarySystemBackground), ignoresSafeAreaEdges: .all)
     .fullScreenCover(isPresented: $takingPhoto) {
       camera.screen(
         { photo in
@@ -165,8 +176,35 @@ struct WritingScreen: View {
         },
         { takingPhoto = false })
     }
+    .sheet(item: $recording) { session in
+      RecordingSheet(session: session) { recording = nil }
+        // Closed by a drag, before there is sound to lose.
+        .onDisappear(perform: session.discard)
+    }
+    .onDisappear { recordings?.playback.stop() }
+    .onChange(of: writing.recordings) { _, standing in
+      recordings?.playback.stop(unlessIn: standing)
+    }
     .environment(\.bodySetting, setting)
     .toolbar(.hidden, for: .navigationBar)
+  }
+
+  private func keyboard(_ name: Notification.Name) -> NotificationCenter.Publisher {
+    NotificationCenter.default.publisher(for: name)
+  }
+
+  private func record() {
+    guard let recordings else { return }
+    recordings.playback.stop()
+    let place = editor.caret
+    recording = RecordingSession(microphone: recordings.microphone, store: recordings.store) {
+      [editor] id in editor.insert(id, at: place)
+    }
+  }
+
+  private func closeKeyboard() {
+    UIApplication.shared.sendAction(
+      #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
   }
 
   /// The page's outline: in the typesetting mode its bottom lifts off the desk with rounded corners,
@@ -174,12 +212,6 @@ struct WritingScreen: View {
   private var pageShape: PageShape {
     typesetting ? PageShape(cornerRadius: 32, lift: 12) : PageShape(cornerRadius: 0, lift: 0)
   }
-}
-
-/// Ends editing in whichever view holds the keyboard, which closes it.
-private func closeKeyboard() {
-  UIApplication.shared.sendAction(
-    #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
 }
 
 /// A round glass button that closes the keyboard, centred on the trailing margin line unless that
@@ -219,56 +251,87 @@ private struct StatusBarFade: View {
   }
 }
 
-/// The camera at the bottom leading corner and the underlined 「組版を調整」 at the trailing one,
-/// both on the type area's margins. The camera is dimmed where there is none.
-private struct BottomRow: View {
+/// The camera on the leading margin with the microphone and the underlined 「組版を調整」 beside
+/// it. The camera and the microphone are dimmed where there is none.
+struct BottomRow: View {
   let width: CGFloat
   let cameraAvailable: Bool
+  let microphoneAvailable: Bool
   let takePhoto: () -> Void
+  let record: () -> Void
   let adjustTypesetting: () -> Void
   @EnvironmentTypeScale private var scale
 
   var body: some View {
     let margin = scale.typeArea(width: width).margin
-    HStack(spacing: 0) {
-      Button(action: takePhoto) {
-        Image(systemName: "camera")
+    // The 44-point tap areas centred on the margin lines, as the header's chevron is, unless that
+    // would push them past the screen's edge.
+    let edge = max(0, margin - TextButtonStyle.minimumSide / 2)
+    HStack(spacing: scale.space(.s)) {
+      HStack(spacing: 0) {
+        Button(action: takePhoto) {
+          Image(systemName: "camera").dynamicTypeSize(...Self.largestIcon)
+        }
+        .buttonStyle(.text)
+        .disabled(!cameraAvailable)
+        .accessibilityLabel("写真を撮る")
+        Button(action: record) {
+          Image(systemName: "mic").dynamicTypeSize(...Self.largestIcon)
+        }
+        .buttonStyle(.text)
+        .disabled(!microphoneAvailable)
+        .accessibilityLabel("録音する")
       }
-      .buttonStyle(.text)
-      .disabled(!cameraAvailable)
-      .accessibilityLabel("写真を撮る")
-      // Its 44-point tap area centred on the margin line, as the header's chevron is, unless that
-      // would push it past the screen's edge.
-      .padding(.leading, max(0, margin - TextButtonStyle.minimumSide / 2))
-      Spacer(minLength: 0)
+      .padding(.leading, edge)
       Button(action: adjustTypesetting) {
         ButtonLabel("組版を調整")
       }
       .buttonStyle(.text)
       .underline()
-      .padding(.trailing, margin)
+      .lineLimit(1)
+      .minimumScaleFactor(0.5)
+      Spacer(minLength: 0)
     }
     .background(Color(.systemBackground))
   }
+
+  /// Icons grow no further, so the label keeps its room between them.
+  private static let largestIcon = DynamicTypeSize.accessibility1
 }
 
-/// The page laid out across a screen `width` wide: the back mark, then the title, the body with
-/// the mentions `found` in it linked, and the photos after its last paragraph, piled as one stack,
-/// on the type area. The title and body are one editor, and each change goes to `edit`.
-/// `titleCutOff` hears how much of the title has scrolled above the scroll view's top, from 0 to 1.
+/// The page laid out across a screen `width` wide, scrolling while `scrolls`: the back mark, then
+/// the title, the body with the mentions `found` in it linked, and the photos after its last
+/// paragraph, piled as one stack, on the type area, with room for the bottom fade below them at the
+/// page's end, where the caret stops too. The title and body are one editor, and each change goes to `edit`. `titleCutOff`
+/// hears how much of the title has scrolled above the page's top, from 0 to 1.
 struct WritingPage: View {
   let writing: Writing
   var found: FoundMentions?
   var edit: (_ change: (inout Writing) -> Void) -> Void = { _ in }
   let photos: [PagePhoto]
   let width: CGFloat
+  var scrolls = true
+  var editor: EditorHandle?
   let back: () -> Void
   let titleCutOff: (CGFloat) -> Void
   @EnvironmentTypeScale private var scale
 
   var body: some View {
     let area = scale.typeArea(width: width)
-    VStack(alignment: .leading, spacing: 0) {
+    let text = WritingText(
+      title: writing.title, body: writing.body, links: writing.links,
+      recordings: writing.recordings)
+    WritingEditor(
+      writing: text, found: found, scrolls: scrolls, bottomMargin: EdgeFade.height(scale),
+      titleCutOff: titleCutOff, handle: editor
+    ) { text in
+      edit {
+        $0.title = text.title
+        $0.body = text.body
+        $0.links = text.links
+        $0.recordings = text.recordings
+      }
+    } top: {
       let markWidth = 15 * scale.scale
       Button(action: back) {
         BackMark()
@@ -281,35 +344,14 @@ struct WritingPage: View {
       // Centred on the margin line, unless that would push it past the screen's edge.
       .padding(.leading, max(0, area.margin - max(markWidth, TextButtonStyle.minimumSide) / 2))
       .padding(.bottom, scale.space(.l))
-      VStack(alignment: .leading, spacing: 0) {
-        let text = WritingText(title: writing.title, body: writing.body, links: writing.links)
-        WritingEditor(writing: text, found: found) { text in
-          edit {
-            $0.title = text.title
-            $0.body = text.body
-            $0.links = text.links
-          }
-        }
-        .background(alignment: .topLeading) {
-          // The title's lines as the editor sets them, to measure how far they have scrolled off.
-          Text(verbatim: text.title.isEmpty ? "タイトル" : text.title)
-            .textStyle(.heading)
-            .hidden()
-            .accessibilityHidden(true)
-            .onGeometryChange(for: CGFloat.self) {
-              let frame = $0.frame(in: .scrollView)
-              guard frame.height > 0 else { return 0 }
-              return min(max(-frame.minY / frame.height, 0), 1)
-            } action: {
-              titleCutOff($0)
-            }
-        }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    } bottom: {
+      VStack(spacing: 0) {
         if !photos.isEmpty {
           PhotoStack(photos: photos, lineLength: area.lineLength)
         }
       }
-      .frame(width: area.lineLength, alignment: .leading)
-      .padding(.horizontal, area.margin)
+      .frame(width: area.lineLength)
       .padding(.bottom, scale.space(.xl))
     }
   }
@@ -392,23 +434,6 @@ struct EdgeFade: View {
 
   static func height(_ scale: TypeScale) -> CGFloat {
     scale.space(.l)
-  }
-}
-
-/// An `EdgeFade` over the scroll view's bottom edge while `shown`, with a content margin as tall
-/// either way, so the end of the content and the caret stop above it and the scroll offset holds.
-private struct BottomEdgeFade: ViewModifier {
-  let shown: Bool
-  @EnvironmentTypeScale private var scale
-
-  func body(content: Content) -> some View {
-    content
-      .contentMargins(.bottom, EdgeFade.height(scale), for: .scrollContent)
-      .overlay(alignment: .bottom) {
-        if shown {
-          EdgeFade(edge: .bottom)
-        }
-      }
   }
 }
 

@@ -1,0 +1,5 @@
+id: minimum-scale-factor-to-one
+language: Swift
+rule:
+  pattern: $V.minimumScaleFactor($X)
+fix: $V.minimumScaleFactor(1)

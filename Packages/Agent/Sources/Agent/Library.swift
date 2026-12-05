@@ -2,7 +2,8 @@ import Foundation
 import Sync
 
 /// A writing the agent opened: what the device sealed (`Server/README.md`, 「エージェントの側」, 6),
-/// less its photos, which the agent never gets.
+/// less its photos and recordings, which the agent never gets: where a recording stands, `body`
+/// has U+FFFC.
 public struct OpenedWriting: Sendable, Equatable {
   public let id: UUID
   public let title: String
