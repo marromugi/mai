@@ -30,7 +30,8 @@ struct WritingView: View {
 
 /// The writing's page, with its `photos`, in or out of the typesetting mode. The title and body are
 /// editable and each change goes to `edit`. As the title scrolls
-/// off the top, the header fades in to stand in for it. In the mode the page stops scrolling and lifts off the desk
+/// off the top, the header fades in to stand in for it. While the keyboard is up, the header and
+/// the bottom row fade out and a button over the page's bottom trailing corner closes it. In the mode the page stops scrolling and lifts off the desk
 /// above the typesetting bar, the typesetting gestures over it step `setting`, and a tap or the
 /// bar's 「閉じる」 leaves the mode. The bottom row's camera sets `takingPhoto`, which covers the
 /// page with `camera`'s screen until it takes a photo or is cancelled. Its microphone opens the
