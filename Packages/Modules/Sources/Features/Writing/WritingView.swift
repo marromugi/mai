@@ -29,7 +29,8 @@ struct WritingView: View {
 
 /// The writing's page, with its `photos`, in or out of the typesetting mode. The title and body are
 /// editable and each change goes to `edit`. As the title scrolls
-/// off the top, the header fades in to stand in for it. In the mode the page stops scrolling and lifts off the desk
+/// off the top, the header fades in to stand in for it. While the keyboard is up, the header and
+/// the bottom row fade out and a button over the page's bottom trailing corner closes it. In the mode the page stops scrolling and lifts off the desk
 /// above the typesetting bar, the typesetting gestures over it step `setting`, and a tap or the
 /// bar's 「閉じる」 leaves the mode. The bottom row's camera sets `takingPhoto`, which covers the
 /// page with `camera`'s screen until it takes a photo or is cancelled. A tap on a mention of one of
@@ -46,6 +47,7 @@ struct WritingScreen: View {
   let camera: Camera
   let photoTaken: (UIImage) -> Void
   @State private var titleCutOff: CGFloat = 0
+  @State private var keyboardShown = false
   /// Found once per body and set of others, not at every update: the scroll updates the screen
   /// each frame. While the body changes, found once it rests for `FoundMentions.rest`.
   @State private var found: FoundMentions?
@@ -83,11 +85,19 @@ struct WritingScreen: View {
         // Faded by the scroll, not animated: an animation running as the mode starts moves the
         // page.
         if titleCutOff > 0 {
+          let shown = keyboardShown ? 0 : titleCutOff
           WritingHeader(title: writing.title, width: proxy.size.width, close: { dismiss() })
-            .opacity(titleCutOff)
+            .opacity(shown)
+            .animation(.easeInOut, value: keyboardShown)
             // Taken in only once whole, so a faint bar neither closes the page nor holds a drag.
-            .allowsHitTesting(titleCutOff == 1)
-            .accessibilityHidden(titleCutOff < 1)
+            .allowsHitTesting(shown == 1)
+            .accessibilityHidden(shown < 1)
+        }
+      }
+      .overlay(alignment: .top) {
+        if keyboardShown {
+          StatusBarFade()
+            .transition(.opacity)
         }
       }
       .accessibilityHidden(typesetting)
@@ -112,15 +122,15 @@ struct WritingScreen: View {
           width: proxy.size.width, cameraAvailable: camera.isAvailable,
           takePhoto: { takingPhoto = true },
           adjustTypesetting: {
-            UIApplication.shared.sendAction(
-              #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            closeKeyboard()
             withAnimation { typesetting = true }
           })
         Group {
           if typesetting {
             row.hidden()
-          } else {
+          } else if !keyboardShown {
             row
+              .transition(.opacity)
           }
         }
         .overlay {
@@ -131,6 +141,20 @@ struct WritingScreen: View {
           }
         }
       }
+      .overlay(alignment: .bottomTrailing) {
+        if keyboardShown {
+          CloseKeyboardButton(width: proxy.size.width, close: closeKeyboard)
+            .transition(.opacity)
+        }
+      }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) {
+      _ in
+      withAnimation(.easeInOut) { keyboardShown = true }
+    }
+    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) {
+      _ in
+      withAnimation(.easeInOut) { keyboardShown = false }
     }
     .background(Color(.secondarySystemBackground), ignoresSafeAreaEdges: .all)
     .fullScreenCover(isPresented: $takingPhoto) {
@@ -149,6 +173,49 @@ struct WritingScreen: View {
   /// so the paper's edge shows; out of it, the page fills the screen.
   private var pageShape: PageShape {
     typesetting ? PageShape(cornerRadius: 32, lift: 12) : PageShape(cornerRadius: 0, lift: 0)
+  }
+}
+
+/// Ends editing in whichever view holds the keyboard, which closes it.
+private func closeKeyboard() {
+  UIApplication.shared.sendAction(
+    #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+}
+
+/// A round glass button that closes the keyboard, centred on the trailing margin line unless that
+/// would push it past the screen's edge.
+private struct CloseKeyboardButton: View {
+  let width: CGFloat
+  let close: () -> Void
+  @EnvironmentTypeScale private var scale
+
+  var body: some View {
+    let margin = scale.typeArea(width: width).margin
+    Button(action: close) {
+      Image(systemName: "keyboard.chevron.compact.down")
+        .font(.body.weight(.medium))
+        .foregroundStyle(.secondary)
+        .frame(width: TextButtonStyle.minimumSide, height: TextButtonStyle.minimumSide)
+        .contentShape(.circle)
+    }
+    .buttonStyle(.plain)
+    .glassEffect(.regular.interactive(), in: .circle)
+    .accessibilityLabel("キーボードを閉じる")
+    .padding(.trailing, max(0, margin - TextButtonStyle.minimumSide / 2))
+    .padding(.bottom, scale.space(.s))
+  }
+}
+
+/// The page's background behind the status bar, fading out below it, so the body scrolling up
+/// passes under it while the header is away.
+private struct StatusBarFade: View {
+  var body: some View {
+    VStack(spacing: 0) {
+      Color.clear
+        .frame(height: 0)
+        .background(Color(.systemBackground), ignoresSafeAreaEdges: .top)
+      EdgeFade(edge: .top)
+    }
   }
 }
 

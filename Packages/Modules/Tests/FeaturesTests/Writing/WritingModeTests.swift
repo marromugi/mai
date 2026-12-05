@@ -73,6 +73,31 @@ struct WritingModeTests {
       of: page.image(), as: .image(precision: 1, perceptualPrecision: 0.995),
       named: scrolled ? "scrolled" : "top")
   }
+
+  /// Scrolled to the end with the keyboard up, neither the header nor the bottom row shows, and
+  /// the button that closes the keyboard does; with it down again, they show and the button goes.
+  @Test(arguments: [true, false])
+  func theKeyboardTakesTheHeaderAndBottomRowAway(_ keyboardUp: Bool) throws {
+    let large = try #require(BodySetting(base: 24, lineHeight: 44, tracking: 200))
+    let page = HostedPage(screen(typesetting: false, setting: large))
+    let scrollView = try #require(page.scrollViews.first)
+    let end =
+      scrollView.contentSize.height + scrollView.adjustedContentInset.bottom
+      - scrollView.bounds.height
+    try #require(end > 0)
+    scrollView.setContentOffset(CGPoint(x: 0, y: end), animated: false)
+    NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil)
+    if !keyboardUp {
+      page.settle()
+      NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil)
+    }
+    // Long enough for the fades to finish.
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.5))
+    page.settle()
+    assertSnapshot(
+      of: page.image(), as: .image(precision: 1, perceptualPrecision: 0.995),
+      named: keyboardUp ? "up" : "downAgain")
+  }
 }
 
 private func screen(typesetting: Bool, setting: BodySetting = .standard) -> WritingScreen {
