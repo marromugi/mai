@@ -2,7 +2,8 @@ import Foundation
 import Observation
 
 /// The writings on the device as the screens show them: read from `store` once, then changed by
-/// edits and by what a sync takes in. An edit is saved off the main actor once edits have rested
+/// writings started, edits, and what a sync takes in. A writing started is neither saved nor
+/// synced, nor in the list, until its first edit, and is dropped if it is left with none. An edit is saved off the main actor once edits have rested
 /// for `rest`, or at `saveNow()`; what a sync takes in is saved as it comes. Both are changed on
 /// the main actor, so a sync never saves over an edit it hasn't seen.
 @Observable final class WritingLibrary {
@@ -17,6 +18,8 @@ import Observation
   private(set) var unsaved: (any Error)?
   /// The writings edited since they were last saved.
   @ObservationIgnored private var edited: Set<Writing.ID> = []
+  /// The writings started and not yet edited.
+  @ObservationIgnored private var untouched: Set<Writing.ID> = []
   @ObservationIgnored private var due: Task<Void, Never>?
   /// The save running, which the next one waits for, so saves land in the order they were made.
   @ObservationIgnored private var saving: Task<Void, Never>?
@@ -36,6 +39,29 @@ import Observation
     rows = writings?.map { $0.map(WritingRow.init) }
   }
 
+  /// Starts a writing with no title or body at `now`, and answers its ID; nil while the store hasn't
+  /// been read, or couldn't be.
+  func start(at now: Date) -> Writing.ID? {
+    guard case .success(var all) = writings else { return nil }
+    let writing = Writing(title: "", body: "", updated: now)
+    all.append(writing)
+    writings = .success(all)
+    untouched.insert(writing.id)
+    return writing.id
+  }
+
+  /// Whether the writing with `id` was started and never edited.
+  func isUntouched(_ id: Writing.ID) -> Bool {
+    untouched.contains(id)
+  }
+
+  /// Drops the writing with `id` if it was started and never edited.
+  func dropIfUntouched(_ id: Writing.ID) {
+    guard untouched.remove(id) != nil, case .success(var all) = writings else { return }
+    all.removeAll { $0.id == id }
+    writings = .success(all)
+  }
+
   /// Makes `change` to the writing with `id`, to be saved once edits rest; answers false when the
   /// change left it as it was.
   @discardableResult
@@ -44,6 +70,7 @@ import Observation
       return false
     }
     writings = .success(all)
+    untouched.remove(id)
     edited.insert(id)
     due?.cancel()
     due = Task { [rest] in
@@ -110,9 +137,13 @@ import Observation
     unsaved = nil
   }
 
-  /// Every writing read from the store, for a sync. Throws while the store hasn't been read, or
-  /// couldn't be.
+  /// Every writing read from the store or edited since, for a sync. Throws while the store hasn't
+  /// been read, or couldn't be.
   func forSync() throws -> [Writing] {
+    try read().filter { !untouched.contains($0.id) }
+  }
+
+  private func read() throws -> [Writing] {
     switch writings {
     case .success(let all): return all
     case .failure(let error): throw error
@@ -127,7 +158,7 @@ import Observation
     // After every save running, so none lands over what is taken in. Nothing waits between the
     // check below and the writes.
     await savesSettled()
-    var all = try forSync()
+    var all = try read()
     guard all.first(where: { $0.id == writing.id })?.updated == seen else {
       throw EditedDuringSync(id: writing.id)
     }

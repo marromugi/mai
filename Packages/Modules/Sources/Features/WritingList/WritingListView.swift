@@ -2,23 +2,26 @@ import SwiftUI
 internal import Typesetting
 
 /// The writings under the page heading 「執筆」, in the order last chosen, newest first until one is,
-/// with the settings button at the heading line's trailing end.
+/// with the settings button at the heading line's trailing end and a button that starts a writing
+/// floating over the bottom trailing corner.
 public struct WritingListView: View {
   private let rows: [WritingRow]
   private let now: Date
   private let open: (WritingRow) -> Void
+  private let create: () -> Void
   private let openSettings: () -> Void
   @AppStorage("writingListOrder") private var order = WritingListOrder.newestFirst
 
-  /// Each row says how long before `now` it was updated. `open` is called with the row tapped, and
-  /// `openSettings` when the settings button is.
+  /// Each row says how long before `now` it was updated. `open` is called with the row tapped,
+  /// `create` when the new writing button is, and `openSettings` when the settings button is.
   public init(
     rows: [WritingRow], now: Date, open: @escaping (WritingRow) -> Void,
-    openSettings: @escaping () -> Void
+    create: @escaping () -> Void = {}, openSettings: @escaping () -> Void
   ) {
     self.rows = rows
     self.now = now
     self.open = open
+    self.create = create
     self.openSettings = openSettings
   }
 
@@ -29,8 +32,38 @@ public struct WritingListView: View {
           rows: rows, now: now, order: $order, width: proxy.size.width, open: open,
           openSettings: openSettings)
       }
+      // So the last row can scroll out from under the button.
+      .contentMargins(.bottom, NewWritingButton.side, for: .scrollContent)
+      .overlay(alignment: .bottomTrailing) {
+        NewWritingButton(width: proxy.size.width, create: create)
+      }
     }
   }
+}
+
+/// A round glass button with a pencil, centred on the trailing margin line where that keeps it a
+/// small space off the screen's edge.
+private struct NewWritingButton: View {
+  let width: CGFloat
+  let create: () -> Void
+  @EnvironmentTypeScale private var scale
+
+  var body: some View {
+    let margin = scale.typeArea(width: width).margin
+    Button(action: create) {
+      Image(systemName: "square.and.pencil")
+        .font(.title3.weight(.medium))
+        .frame(width: Self.side, height: Self.side)
+        .contentShape(.circle)
+    }
+    .buttonStyle(.plain)
+    .glassEffect(.regular.interactive(), in: .circle)
+    .accessibilityLabel("新しい文書")
+    .padding(.trailing, max(scale.space(.s), margin - Self.side / 2))
+    .padding(.bottom, scale.space(.s))
+  }
+
+  static let side: CGFloat = 56
 }
 
 /// The list laid out across a screen `width` wide: text on the type area's margins, rules past them.

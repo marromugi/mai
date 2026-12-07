@@ -65,6 +65,10 @@ public struct RootView: View {
           TimelineView(.periodic(from: opened, by: 60)) { context in
             WritingListView(
               rows: rows, now: context.date, open: { path.append($0.id) },
+              create: {
+                guard let id = library.start(at: .now) else { return }
+                path.append(id)
+              },
               openSettings: { showingSettings = true })
           }
         }
@@ -165,10 +169,13 @@ struct OpenWriting: View {
           photos: read,
           setting: $setting,
           camera: .device,
-          photoTaken: photoTaken)
+          photoTaken: photoTaken,
+          startsTyping: library.isUntouched(id))
       }
-      // The page closing saves what was typed on it.
+      // The page closing saves what was typed on it, or drops it if it was started and left
+      // as it was.
       .onDisappear {
+        library.dropIfUntouched(id)
         Task { await library.saveNow() }
       }
     }

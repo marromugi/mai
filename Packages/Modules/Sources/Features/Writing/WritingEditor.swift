@@ -115,6 +115,16 @@ final class EditorHandle {
     return NSMaxRange(view.selectedRange)
   }
 
+  /// Puts the caret at the start of the title, bringing the keyboard up; answers false while there
+  /// is no editor on screen yet.
+  @discardableResult
+  func typeTitle() -> Bool {
+    guard let view, view.window != nil else { return false }
+    view.becomeFirstResponder()
+    view.selectedRange = NSRange(location: 0, length: 0)
+    return true
+  }
+
   /// Puts the recording with `id` in at `place`, as `Coordinator.insert(_:at:in:)` does.
   func insert(_ id: UUID, at place: Int?) {
     guard let view, let coordinator else { return }
