@@ -66,7 +66,8 @@ public struct RootView: View {
             WritingListView(
               rows: rows, now: context.date, open: { path.append($0.id) },
               create: {
-                guard let id = library.start(at: .now) else { return }
+                // Once: a second tap lands while the first page is still being pushed.
+                guard path.isEmpty, let id = library.start(at: .now) else { return }
                 path.append(id)
               },
               openSettings: { showingSettings = true })
@@ -79,7 +80,11 @@ public struct RootView: View {
           id: id, library: library, photos: photos,
           setting: $settings[id, default: defaultSetting.setting],
           open: { path.append($0.id) }, edit: edit,
-          photoTaken: { image in Task { await add(image, to: id) } })
+          photoTaken: { image in
+            // Kept from now, so leaving before the photo is stored doesn't drop the writing.
+            library.keep(id)
+            Task { await add(image, to: id) }
+          })
       }
     }
     .environment(\.recordings, recordings)

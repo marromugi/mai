@@ -55,6 +55,12 @@ import Observation
     untouched.contains(id)
   }
 
+  /// Keeps the writing with `id` as if edited, to be saved, listed, and synced.
+  func keep(_ id: Writing.ID) {
+    guard untouched.remove(id) != nil else { return }
+    edited.insert(id)
+  }
+
   /// Drops the writing with `id` if it was started and never edited.
   func dropIfUntouched(_ id: Writing.ID) {
     guard untouched.remove(id) != nil, case .success(var all) = writings else { return }

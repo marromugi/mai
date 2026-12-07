@@ -187,6 +187,21 @@ struct WritingLibraryTests {
     #expect(ids.contains(id) == edited)
   }
 
+  /// A started writing kept before any edit, as a photo being stored keeps it, is not dropped on
+  /// leaving, and is saved.
+  @Test func aKeptStartedWritingIsSavedNotDropped() async throws {
+    let store = CountingStore([])
+    let library = WritingLibrary(store: store, rest: .seconds(60))
+    library.load(seedingWhenEmpty: [])
+    let id = try #require(library.start(at: .now))
+
+    library.keep(id)
+    library.dropIfUntouched(id)
+    await library.saveNow()
+    #expect(try store.all().map(\.id) == [id])
+    #expect(try library.forSync().map(\.id) == [id])
+  }
+
   /// What a sync takes in while a started writing is open leaves it open.
   @Test func takingInKeepsAStartedWriting() async throws {
     let writing = Writing(title: "朝", body: "本文", updated: Date(timeIntervalSince1970: 1))

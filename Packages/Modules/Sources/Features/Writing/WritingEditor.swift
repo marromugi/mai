@@ -119,8 +119,7 @@ final class EditorHandle {
   /// is no editor on screen yet.
   @discardableResult
   func typeTitle() -> Bool {
-    guard let view, view.window != nil else { return false }
-    view.becomeFirstResponder()
+    guard let view, view.window != nil, view.becomeFirstResponder() else { return false }
     view.selectedRange = NSRange(location: 0, length: 0)
     return true
   }
