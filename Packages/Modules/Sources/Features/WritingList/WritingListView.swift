@@ -1,9 +1,8 @@
 import SwiftUI
 internal import Typesetting
 
-/// The writings under the page heading 「執筆」, in the order last chosen, newest first until one is,
-/// with the settings button at the heading line's trailing end and a button that starts a writing
-/// floating over the bottom trailing corner.
+/// The writings in the order last chosen, newest first until one is, with the settings button in
+/// the navigation bar and a button that starts a writing floating over the bottom trailing corner.
 public struct WritingListView: View {
   private let rows: [WritingRow]
   private let now: Date
@@ -28,14 +27,18 @@ public struct WritingListView: View {
   public var body: some View {
     GeometryReader { proxy in
       ScrollView {
-        WritingListPage(
-          rows: rows, now: now, order: $order, width: proxy.size.width, open: open,
-          openSettings: openSettings)
+        WritingListPage(rows: rows, now: now, order: $order, width: proxy.size.width, open: open)
       }
       // So the last row can scroll out from under the button.
       .contentMargins(.bottom, NewWritingButton.side, for: .scrollContent)
       .overlay(alignment: .bottomTrailing) {
         NewWritingButton(width: proxy.size.width, create: create)
+      }
+    }
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      ToolbarItem(placement: .topBarTrailing) {
+        Button("設定", systemImage: "gearshape", action: openSettings)
       }
     }
   }
@@ -66,34 +69,19 @@ private struct NewWritingButton: View {
   static let side: CGFloat = 56
 }
 
-/// The list laid out across a screen `width` wide: text on the type area's margins, rules past them.
-/// The control that chooses `order` sits under the heading, and the settings button at the heading
-/// line's trailing end, centred on the margin line.
+/// The list laid out across a screen `width` wide: text on the type area's margins, rules past them,
+/// under the control that chooses `order`.
 struct WritingListPage: View {
   let rows: [WritingRow]
   let now: Date
   @Binding var order: WritingListOrder
   let width: CGFloat
   var open: (WritingRow) -> Void = { _ in }
-  var openSettings: () -> Void = {}
   @EnvironmentTypeScale private var scale
 
   var body: some View {
     let area = scale.typeArea(width: width)
     VStack(alignment: .leading, spacing: 0) {
-      Text("執筆")
-        .textStyle(.heading)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // Laid over the heading line, so the button's 44-point height doesn't move the list.
-        .overlay(alignment: .trailing) {
-          Button(action: openSettings) {
-            Image(systemName: "gearshape")
-          }
-          .buttonStyle(.text)
-          .accessibilityLabel("設定")
-          .padding(.trailing, -min(area.margin, TextButtonStyle.minimumSide / 2))
-        }
-        .padding(.bottom, scale.space(.s))
       OrderMenu(order: $order)
       // Lazy: a row is laid out once it comes near the screen.
       LazyVStack(alignment: .leading, spacing: 0) {
@@ -113,7 +101,7 @@ struct WritingListPage: View {
     }
     .frame(width: area.lineLength, alignment: .leading)
     .padding(.horizontal, area.margin)
-    .padding(.top, scale.space(.xl))
+    .padding(.top, scale.space(.s))
   }
 }
 
