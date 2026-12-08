@@ -152,6 +152,91 @@ struct WritingLibraryTests {
     #expect(try store.all().map(\.body) == ["閉じる前"])
   }
 
+  /// A writing started is on no list, in no save, and in no sync until its first edit.
+  @Test func aStartedWritingIsKeptOnlyOnceEdited() async throws {
+    let writing = Writing(title: "朝", body: "本文", updated: Date(timeIntervalSince1970: 1))
+    let store = CountingStore([writing])
+    let library = WritingLibrary(store: store, rest: .seconds(60))
+    library.load(seedingWhenEmpty: [])
+
+    let id = try #require(library.start(at: Date(timeIntervalSince1970: 2)))
+    #expect(library.isUntouched(id))
+    #expect(try library.forSync() == [writing])
+    #expect(try library.rows?.get() == [WritingRow(writing)])
+    await library.saveNow()
+    #expect(store.saves == 0)
+
+    #expect(library.edit(id, at: Date(timeIntervalSince1970: 3)) { $0.title = "夜" })
+    #expect(!library.isUntouched(id))
+    #expect(try library.forSync().map(\.title).sorted() == ["夜", "朝"])
+    await library.saveNow()
+    #expect(try store.all().map(\.title).sorted() == ["夜", "朝"])
+    #expect(try library.rows?.get().map(\.title).sorted() == ["夜", "朝"])
+  }
+
+  /// Left untouched, a started writing is dropped; once edited, it stays.
+  @Test(arguments: [false, true])
+  func aStartedWritingLeftUntouchedIsDropped(_ edited: Bool) throws {
+    let library = WritingLibrary(store: CountingStore([]), rest: .seconds(60))
+    library.load(seedingWhenEmpty: [])
+    let id = try #require(library.start(at: .now))
+    if edited { library.edit(id, at: .now) { $0.body = "書いた" } }
+
+    library.dropIfUntouched(id)
+    let ids = try #require(try library.writings?.get()).map(\.id)
+    #expect(ids.contains(id) == edited)
+  }
+
+  /// A started writing kept before any edit, as a photo being stored keeps it, is not dropped on
+  /// leaving, and is saved.
+  @Test func aKeptStartedWritingIsSavedNotDropped() async throws {
+    let store = CountingStore([])
+    let library = WritingLibrary(store: store, rest: .seconds(60))
+    library.load(seedingWhenEmpty: [])
+    let id = try #require(library.start(at: .now))
+
+    library.keep(id)
+    library.dropIfUntouched(id)
+    await library.saveNow()
+    #expect(try store.all().map(\.id) == [id])
+    #expect(try library.forSync().map(\.id) == [id])
+  }
+
+  /// What a sync takes in while a started writing is open leaves it open.
+  @Test func takingInKeepsAStartedWriting() async throws {
+    let writing = Writing(title: "朝", body: "本文", updated: Date(timeIntervalSince1970: 1))
+    let library = WritingLibrary(store: CountingStore([writing]), rest: .seconds(60))
+    library.load(seedingWhenEmpty: [])
+    let id = try #require(library.start(at: .now))
+
+    var synced = writing
+    synced.body = "届いた本文"
+    try await library.takeIn(synced, seen: writing.updated)
+    #expect(try #require(try library.writings?.get()).contains { $0.id == id })
+    #expect(library.isUntouched(id))
+  }
+
+  /// A page opened on a writing started, then closed untouched, drops it and saves nothing.
+  @Test func closingAStartedPageUntouchedDropsIt() async throws {
+    let store = CountingStore([])
+    let library = WritingLibrary(store: store, rest: .seconds(60))
+    library.load(seedingWhenEmpty: [])
+    let id = try #require(library.start(at: .now))
+    let directory = FileManager.default.temporaryDirectory.appending(
+      path: "WritingLibraryTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let page = HostedPage(
+      OpenWriting(
+        id: id, library: library, photos: WritingPhotos(store: PhotoStore(directory: directory)),
+        setting: .constant(.standard), open: { _ in }, edit: { library.edit($0, at: .now, $1) },
+        photoTaken: { _ in }))
+
+    page.show(EmptyView())
+    await library.saveNow()
+    #expect(try library.writings?.get().isEmpty == true)
+    #expect(store.saves == 0)
+  }
+
   /// The store is written off the main actor.
   @Test func savingIsOffTheMainThread() async throws {
     let writing = Writing(title: "朝", body: "本文")

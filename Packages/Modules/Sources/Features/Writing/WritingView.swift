@@ -7,7 +7,8 @@ internal import Typesetting
 /// photo with `camera` and hands it to `photoTaken`, and its microphone makes a recording with the
 /// environment's `recordings` and puts it in the body. Where one of `others`' titles appears in the
 /// body, it links to that writing, and a tap on it calls `open` with it. The body's own links open
-/// their pages, and a web address pasted into it becomes one.
+/// their pages, and a web address pasted into it becomes one. When `startsTyping`, it opens with the
+/// caret in the title and the keyboard up.
 struct WritingView: View {
   let writing: Writing
   let others: [Writing]
@@ -17,6 +18,7 @@ struct WritingView: View {
   @Binding var setting: BodySetting
   let camera: Camera
   let photoTaken: (UIImage) -> Void
+  var startsTyping = false
   @State private var typesetting = false
   @State private var takingPhoto = false
 
@@ -24,7 +26,8 @@ struct WritingView: View {
     WritingScreen(
       writing: writing, others: others, open: open, edit: edit, photos: photos,
       setting: $setting, typesetting: $typesetting,
-      takingPhoto: $takingPhoto, camera: camera, photoTaken: photoTaken)
+      takingPhoto: $takingPhoto, camera: camera, photoTaken: photoTaken,
+      startsTyping: startsTyping)
   }
 }
 
@@ -36,7 +39,8 @@ struct WritingView: View {
 /// bar's 「閉じる」 leaves the mode. The bottom row's camera sets `takingPhoto`, which covers the
 /// page with `camera`'s screen until it takes a photo or is cancelled. Its microphone opens the
 /// recording sheet, and the recording kept goes into the body where the caret was, or at its end. A tap on a mention of one of
-/// `others` in the body calls `open` with it.
+/// `others` in the body calls `open` with it. When `startsTyping`, it opens with the caret in the
+/// title and the keyboard up.
 struct WritingScreen: View {
   let writing: Writing
   let others: [Writing]
@@ -48,6 +52,7 @@ struct WritingScreen: View {
   @Binding var takingPhoto: Bool
   let camera: Camera
   let photoTaken: (UIImage) -> Void
+  var startsTyping = false
   @State private var titleCutOff: CGFloat = 0
   @State private var keyboardShown = false
   @State private var recording: RecordingSession?
@@ -183,6 +188,17 @@ struct WritingScreen: View {
         .onDisappear(perform: session.discard)
     }
     .onDisappear { recordings?.playback.stop() }
+    .task {
+      guard startsTyping else { return }
+      // The editor is on screen a frame or so after the page appears.
+      while !editor.typeTitle() {
+        do {
+          try await Task.sleep(for: .milliseconds(16))
+        } catch {
+          return
+        }
+      }
+    }
     .onChange(of: writing.recordings) { _, standing in
       recordings?.playback.stop(unlessIn: standing)
     }

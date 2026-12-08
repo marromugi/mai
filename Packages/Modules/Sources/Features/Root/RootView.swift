@@ -65,6 +65,11 @@ public struct RootView: View {
           TimelineView(.periodic(from: opened, by: 60)) { context in
             WritingListView(
               rows: rows, now: context.date, open: { path.append($0.id) },
+              create: {
+                // Once: a second tap lands while the first page is still being pushed.
+                guard path.isEmpty, let id = library.start(at: .now) else { return }
+                path.append(id)
+              },
               openSettings: { showingSettings = true })
           }
         }
@@ -75,7 +80,11 @@ public struct RootView: View {
           id: id, library: library, photos: photos,
           setting: $settings[id, default: defaultSetting.setting],
           open: { path.append($0.id) }, edit: edit,
-          photoTaken: { image in Task { await add(image, to: id) } })
+          photoTaken: { image in
+            // Kept from now, so leaving before the photo is stored doesn't drop the writing.
+            library.keep(id)
+            Task { await add(image, to: id) }
+          })
       }
     }
     .environment(\.recordings, recordings)
@@ -165,10 +174,13 @@ struct OpenWriting: View {
           photos: read,
           setting: $setting,
           camera: .device,
-          photoTaken: photoTaken)
+          photoTaken: photoTaken,
+          startsTyping: library.isUntouched(id))
       }
-      // The page closing saves what was typed on it.
+      // The page closing saves what was typed on it, or drops it if it was started and left
+      // as it was.
       .onDisappear {
+        library.dropIfUntouched(id)
         Task { await library.saveNow() }
       }
     }
