@@ -60,6 +60,8 @@ struct WritingScreen: View {
   /// Found once per body and set of others, not at every update: the scroll updates the screen
   /// each frame. While the body changes, found once it rests for `FoundMentions.rest`.
   @State private var found: FoundMentions?
+  /// The bottom row's height, as laid out.
+  @State private var rowHeight: CGFloat = 0
   @Environment(\.dismiss) private var dismiss
   @Environment(\.recordings) private var recordings
 
@@ -90,9 +92,9 @@ struct WritingScreen: View {
             .ignoresSafeArea(.container, edges: .bottom)
         }
       }
-      .clipShape(pageShape)
+      .clipShape(pageShape(below: rowHeight + proxy.safeAreaInsets.bottom))
       .background {
-        pageShape
+        pageShape(below: rowHeight + proxy.safeAreaInsets.bottom)
           .fill(
             Color(.systemBackground)
               .shadow(.inner(color: .black.opacity(typesetting ? 0.2 : 0), radius: 10)))
@@ -156,6 +158,7 @@ struct WritingScreen: View {
               .transition(.move(edge: .bottom).combined(with: .opacity))
           }
         }
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { rowHeight = $0 }
         .overlay {
           if typesetting {
             TypesettingBar(
@@ -240,9 +243,10 @@ struct WritingScreen: View {
 
   /// The page's outline: in the typesetting mode its bottom lifts off the desk with rounded corners,
   /// so the paper's edge shows; out of it, the page fills the screen.
-  private var pageShape: PageShape {
-    // Lifted below the bottom row and the safe area, so the page runs on behind the glass.
-    typesetting ? PageShape(cornerRadius: 32, lift: 12) : PageShape(cornerRadius: 0, lift: -200)
+  /// `below` is how far the screen runs on under the page's frame: out of the mode the page's
+  /// bottom is there, behind the glass.
+  private func pageShape(below: CGFloat) -> PageShape {
+    typesetting ? PageShape(cornerRadius: 32, lift: 12) : PageShape(cornerRadius: 0, lift: -below)
   }
 }
 
@@ -344,7 +348,7 @@ private struct GlassIconButton: View {
 
 /// The page laid out across a screen `width` wide, scrolling while `scrolls`: the back mark, then
 /// the title, the body with the mentions `found` in it linked, and the photos after its last
-/// paragraph, piled as one stack, on the type area, with room for the bottom fade below them at the
+/// paragraph, piled as one stack, on the type area, with a fade's height of room below them at the
 /// page's end, where the caret stops too. The title and body are one editor, and each change goes to `edit`. `titleCutOff`
 /// hears how much of the title has scrolled above the page's top, from 0 to 1. The back mark takes
 /// no taps and is hidden from VoiceOver unless `backTakesTaps`.

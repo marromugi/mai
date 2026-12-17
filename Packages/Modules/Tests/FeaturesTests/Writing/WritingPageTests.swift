@@ -39,8 +39,8 @@ struct WritingPageTests {
   }
 
   /// On a device with no camera, its button is dimmed.
-  @Test func pageWithNoCamera() {
-    assertPage(.large, .light, camera: .none)
+  @Test func bottomRowWithNoCamera() {
+    assertBottomRow(.light, cameraAvailable: false)
   }
 
   @Test(arguments: [DynamicTypeSize.large, .accessibility5])
@@ -219,6 +219,7 @@ private func assertBottomFade(
 private func assertBottomRow(
   _ colorScheme: ColorScheme,
   _ size: DynamicTypeSize = .large,
+  cameraAvailable: Bool = true,
   fileID: StaticString = #fileID,
   file: StaticString = #filePath,
   testName: String = #function,
@@ -227,7 +228,7 @@ private func assertBottomRow(
 ) {
   assertSnapshot(
     of: BottomRow(
-      width: 402, safeArea: 0, cameraAvailable: true, microphoneAvailable: true,
+      width: 402, safeArea: 0, cameraAvailable: cameraAvailable, microphoneAvailable: true,
       takePhoto: {}, record: {}, adjustTypesetting: {}
     )
     .frame(width: 402)

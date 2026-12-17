@@ -50,7 +50,7 @@ struct WritingModeTests {
     let setting = try #require(setting)
     let page = HostedPage(screen(typesetting: false, setting: setting))
     let scrollView = try #require(page.scrollViews.first)
-    // The fade lies on the page's bottom edge, at the bottom row's top.
+    // The text stops a fade's height above the bottom row's top.
     let above = scrollView.bounds.inset(by: scrollView.safeAreaInsets)
     let shown = scrollView.bounds.inset(by: scrollView.adjustedContentInset)
     let fade = EdgeFade.height(TypeScale(.large, body: setting))
@@ -78,8 +78,9 @@ struct WritingModeTests {
       named: scrolled ? "scrolled" : "top")
   }
 
-  /// Scrolled past the title with the keyboard up, neither the header nor the bottom row shows;
-  /// with it down again, both show.
+  /// Scrolled past the title with the keyboard up, the header doesn't show; with it down again, it
+  /// does. The bottom row is in neither picture: a snapshot leaves the glass out and draws what is
+  /// on it in white.
   @Test(arguments: [true, false])
   func theKeyboardTakesTheHeaderAndBottomRowAway(_ keyboardUp: Bool) throws {
     let large = try #require(BodySetting(base: 24, lineHeight: 44, tracking: 200))

@@ -7,6 +7,11 @@ import Typesetting
 struct FloatingGlassTests {
   private let scale = TypeScale(factor: 1)
 
+  @Test func keepsASmallSpaceOffTheEdgeWhereTheMarginIsNarrow() throws {
+    try #require(scale.typeArea(width: 402).margin - 22 < scale.space(.s))
+    #expect(FloatingGlass.sidePadding(width: 402, scale: scale) == scale.space(.s))
+  }
+
   @Test func sitsBesideTheHomeIndicator() {
     #expect(FloatingGlass.bottomPadding(safeArea: 34, scale: scale) == -10)
   }

@@ -14,8 +14,7 @@ struct TypesettingBar: View {
       Text("組版の調整")
         .font(.subheadline.weight(.semibold))
         .tracking(0.6)
-        // One line at every size, shrunk where it would otherwise be cut: the bar keeps the
-        // bottom row's height.
+        // One line at every size, shrunk where it would otherwise be cut.
         .lineLimit(1)
         .minimumScaleFactor(0.5)
         .accessibilityAddTraits(.isHeader)

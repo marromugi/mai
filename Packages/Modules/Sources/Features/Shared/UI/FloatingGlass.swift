@@ -3,8 +3,9 @@ internal import Typesetting
 
 /// How far glass buttons that float over a page sit from the screen's edges.
 enum FloatingGlass {
-  /// The room at the leading and trailing edges: the buttons centred on the margin lines where that
-  /// keeps them a small space off the edge.
+  /// The room at the leading and trailing edges: a button `TextButtonStyle.minimumSide` wide is
+  /// centred on the margin line, and a wider one reaches further in from the same edge. Never less
+  /// than a small space.
   static func sidePadding(width: CGFloat, scale: TypeScale) -> CGFloat {
     max(
       scale.space(.s),
