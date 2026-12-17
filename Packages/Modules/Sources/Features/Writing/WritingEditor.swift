@@ -691,9 +691,16 @@ final class WritingPageController: UIViewController {
   private var cutOff: CGFloat?
   /// The height the text view showed clear of its insets at its last layout.
   private var height: CGFloat = 0
+  /// Where the keyboard is going, in the screen's coordinates.
+  private var keyboardEnd: CGRect?
   /// How far up the keyboard covers the page from the bottom of its safe area. The page runs on
   /// under the keyboard, so the text is kept clear of it by this much more room below.
-  private var keyboardInset: CGFloat = 0
+  private var keyboardInset: CGFloat {
+    guard let keyboardEnd, let window = textView.window else { return 0 }
+    let page = textView.convert(textView.bounds, to: window)
+    let keyboard = window.convert(keyboardEnd, from: window.screen.coordinateSpace)
+    return max(0, page.maxY - textView.safeAreaInsets.bottom - keyboard.minY)
+  }
   /// Set while the page lays out for the keyboard moving, so the caret is scrolled to smoothly.
   private var keyboardMoving = false
 
@@ -732,13 +739,9 @@ final class WritingPageController: UIViewController {
   /// Leaves room below the text for where the keyboard is going, scrolling the caret clear of it.
   @objc private func keyboardWillChangeFrame(_ note: Notification) {
     guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
-      let window = textView.window
+      end != keyboardEnd
     else { return }
-    let page = textView.convert(textView.bounds, to: window)
-    let keyboard = window.convert(end, from: window.screen.coordinateSpace)
-    let inset = max(0, page.maxY - textView.safeAreaInsets.bottom - keyboard.minY)
-    guard inset != keyboardInset else { return }
-    keyboardInset = inset
+    keyboardEnd = end
     keyboardMoving = true
     textView.setNeedsLayout()
     textView.layoutIfNeeded()
@@ -769,12 +772,13 @@ final class WritingPageController: UIViewController {
     if textView.textContainerInset != inset {
       textView.textContainerInset = inset
     }
-    if textView.contentInset.bottom != bottomMargin + keyboardInset {
-      textView.contentInset.bottom = bottomMargin + keyboardInset
+    let below = bottomMargin + keyboardInset
+    if textView.contentInset.bottom != below {
+      textView.contentInset.bottom = below
     }
     let shownHeight = textView.bounds.inset(by: textView.adjustedContentInset).height
     if shownHeight < height {
-      // Shorter, as under the keyboard.
+      // Less of the page shows, as with the keyboard up.
       textView.showTheCaret(animated: keyboardMoving)
     }
     height = shownHeight
