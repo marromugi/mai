@@ -89,7 +89,7 @@ struct SettingsForm: View {
       } header: {
         Text("フォント")
       } footer: {
-        Text("原稿はそれぞれ「組版を調整」で変えるまで、この設定で組まれます。")
+        Text("原稿はそれぞれ、執筆画面で組版を調整するまで、この設定で組まれます。")
       }
       Section("カラーテーマ") {
         Picker("カラーテーマ", selection: $theme) {

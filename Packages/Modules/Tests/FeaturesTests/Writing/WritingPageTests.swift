@@ -104,7 +104,7 @@ struct WritingPageTests {
     assertBottomFade(.dark)
   }
 
-  /// The camera and 「組版を調整」 side by side on the leading margin.
+  /// The camera and microphone on one glass capsule, the typesetting button on its own.
   @Test func bottomRow() {
     assertBottomRow(.light)
   }
@@ -113,7 +113,7 @@ struct WritingPageTests {
     assertBottomRow(.dark)
   }
 
-  /// At the largest size 「組版を調整」 shrinks to stay on one line, and the row fits the screen.
+  /// At the largest size the icons stop growing, and the row fits the screen.
   @Test func bottomRowAtTheLargestSize() {
     assertBottomRow(.light, .accessibility5)
   }
@@ -214,7 +214,8 @@ private func assertBottomFade(
     column: column)
 }
 
-/// The bottom row across a 402-wide screen.
+/// The bottom row across a 402-wide screen, on grey: a snapshot leaves the glass out and draws what
+/// is on it in white.
 private func assertBottomRow(
   _ colorScheme: ColorScheme,
   _ size: DynamicTypeSize = .large,
@@ -226,10 +227,11 @@ private func assertBottomRow(
 ) {
   assertSnapshot(
     of: BottomRow(
-      width: 402, cameraAvailable: true, microphoneAvailable: true,
+      width: 402, safeArea: 0, cameraAvailable: true, microphoneAvailable: true,
       takePhoto: {}, record: {}, adjustTypesetting: {}
     )
     .frame(width: 402)
+    .background(.gray)
     .dynamicTypeSize(size)
     .environment(\.colorScheme, colorScheme),
     as: .image(precision: 1, perceptualPrecision: 0.995, layout: .sizeThatFits),
