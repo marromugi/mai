@@ -1347,7 +1347,7 @@ extension EditorViewTests {
     #expect(shown().contains(editor.caretRect(for: start)))
   }
 
-  /// As the page gets shorter, as under the keyboard, a caret it would cover is brought clear.
+  /// As the page gets shorter, a caret it would cover is brought clear.
   @Test func aShorterPageKeepsTheCaretInSight() throws {
     let edits = Edits(writing: long)
     let page = HostedPage(screen(edits: edits).padding(.bottom, 0))

@@ -105,6 +105,8 @@ struct WritingScreen: View {
             title: writing.title, width: proxy.size.width, away: keyboardShown,
             close: { dismiss() }
           )
+          // Faded as one picture: the bar and the status bar's background overlap.
+          .compositingGroup()
           .opacity(keyboardShown ? 1 : titleCutOff)
           // Taken in only once whole, so a faint bar neither closes the page nor holds a drag.
           .allowsHitTesting(usable)
