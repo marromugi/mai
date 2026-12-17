@@ -33,8 +33,8 @@ struct WritingView: View {
 
 /// The writing's page, with its `photos`, in or out of the typesetting mode. The title and body are
 /// editable and each change goes to `edit`. As the title scrolls
-/// off the top, the header fades in to stand in for it. While the keyboard is up, the header and
-/// the bottom row fade out and a button over the page's bottom trailing corner closes it. In the mode the page stops scrolling and lifts off the desk
+/// off the top, the header fades in to stand in for it. While the keyboard is up, the header slides
+/// up and the bottom row down under the keyboard, both fading, and a button over the page's bottom trailing corner closes it. In the mode the page stops scrolling and lifts off the desk
 /// above the typesetting bar, the typesetting gestures over it step `setting`, and a tap or the
 /// bar's 「閉じる」 leaves the mode. The bottom row's camera sets `takingPhoto`, which covers the
 /// page with `camera`'s screen until it takes a photo or is cancelled. Its microphone opens the
@@ -97,20 +97,19 @@ struct WritingScreen: View {
       }
       .overlay(alignment: .top) {
         // Faded by the scroll, not animated: an animation running as the mode starts moves the
-        // page. Away while the keyboard is up.
-        if titleCutOff > 0 {
-          let shown = keyboardShown ? 0 : titleCutOff
-          WritingHeader(title: writing.title, width: proxy.size.width, close: { dismiss() })
-            .opacity(shown)
-            // Taken in only once whole, so a faint bar neither closes the page nor holds a drag.
-            .allowsHitTesting(shown == 1)
-            .accessibilityHidden(shown < 1)
-        }
-      }
-      .overlay(alignment: .top) {
-        if keyboardShown {
-          StatusBarFade()
-            .transition(.opacity)
+        // page. While the keyboard is up it is slid away and only its fade stays, under the status
+        // bar, whole whatever the scroll.
+        if titleCutOff > 0 || keyboardShown {
+          let usable = !keyboardShown && titleCutOff == 1
+          WritingHeader(
+            title: writing.title, width: proxy.size.width, away: keyboardShown,
+            close: { dismiss() }
+          )
+          .opacity(keyboardShown ? 1 : titleCutOff)
+          // Taken in only once whole, so a faint bar neither closes the page nor holds a drag.
+          .allowsHitTesting(usable)
+          .accessibilityHidden(!usable)
+          .transition(.opacity)
         }
       }
       .accessibilityHidden(typesetting)
@@ -149,7 +148,7 @@ struct WritingScreen: View {
             row.hidden()
           } else if !keyboardShown {
             row
-              .transition(.opacity)
+              .transition(.move(edge: .bottom).combined(with: .opacity))
           }
         }
         .overlay {
@@ -158,6 +157,16 @@ struct WritingScreen: View {
               width: proxy.size.width,
               close: { withAnimation { typesetting = false } })
           }
+        }
+      }
+      // The keyboard comes up over the page, which the editor keeps the text clear of: resized under
+      // it, the page would be cut short at once, above where the keyboard is still to come.
+      .ignoresSafeArea(.keyboard)
+      .overlay(alignment: .bottom) {
+        if keyboardShown {
+          KeyboardFade()
+            // Gone at once on closing, so it doesn't stay over the text the keyboard uncovers.
+            .transition(.asymmetric(insertion: .opacity, removal: .identity))
         }
       }
       .overlay(alignment: .bottomTrailing) {
@@ -169,7 +178,7 @@ struct WritingScreen: View {
     }
     .background(Color(.secondarySystemBackground), ignoresSafeAreaEdges: .all)
     .onReceive(keyboard(UIResponder.keyboardWillShowNotification)) { _ in
-      withAnimation(.easeInOut) { keyboardShown = true }
+      withAnimation(.easeOut(duration: 0.2)) { keyboardShown = true }
     }
     .onReceive(keyboard(UIResponder.keyboardWillHideNotification)) { _ in
       withAnimation(.easeInOut) { keyboardShown = false }
@@ -255,15 +264,17 @@ private struct CloseKeyboardButton: View {
   }
 }
 
-/// The page's background behind the status bar, fading out below it, so the body scrolling up
-/// passes under it while the header is away.
-private struct StatusBarFade: View {
+/// The page's fade over the keyboard's top, and the page's background down behind the keyboard,
+/// which the text, running on under it, would show through.
+private struct KeyboardFade: View {
   var body: some View {
     VStack(spacing: 0) {
+      EdgeFade(edge: .bottom)
       Color.clear
         .frame(height: 0)
-        .background(Color(.systemBackground), ignoresSafeAreaEdges: .top)
-      EdgeFade(edge: .top)
+        .background {
+          Color(.systemBackground).ignoresSafeArea(.all, edges: .bottom)
+        }
     }
   }
 }
@@ -381,10 +392,14 @@ struct WritingPage: View {
 /// The bar at the top once the title scrolls off: a close chevron on the margin and the title
 /// centred on one line, stepped down the size series to fit, over a fade the body passes under. The
 /// title grows with neither Dynamic Type nor the body setting past its size at the standard scale.
+/// When `away`, the bar is slid up under the status bar with its chevron and title faded out,
+/// leaving its fade right below it.
 struct WritingHeader: View {
   let title: String
   let width: CGFloat
+  var away = false
   let close: () -> Void
+  @State private var barHeight: CGFloat = 0
   @EnvironmentTypeScale private var scale
   @Environment(\.fontFamilies) private var families
 
@@ -403,8 +418,17 @@ struct WritingHeader: View {
         .horizontal,
         max(0, scale.typeArea(width: width).margin - TextButtonStyle.minimumSide / 2)
       )
+      .opacity(away ? 0 : 1)
       .background(Color(.systemBackground), ignoresSafeAreaEdges: .top)
+      .onGeometryChange(for: CGFloat.self, of: \.size.height) { barHeight = $0 }
       EdgeFade(edge: .top)
+    }
+    .offset(y: away ? -barHeight : 0)
+    // The status bar's background, kept in place over the bar sliding under it.
+    .overlay(alignment: .top) {
+      Color.clear
+        .frame(height: 0)
+        .background(Color(.systemBackground), ignoresSafeAreaEdges: .top)
     }
   }
 
