@@ -1,0 +1,5 @@
+id: assign-if-nil-to-always
+language: Swift
+rule:
+  pattern: if $V == nil { $V = $E }
+fix: $V = $E

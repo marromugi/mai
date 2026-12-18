@@ -1,0 +1,8 @@
+id: drop-layout-if-needed
+language: Swift
+rule:
+  pattern: layoutIfNeeded()
+  not:
+    inside:
+      kind: navigation_expression
+fix: ""

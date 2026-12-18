@@ -1390,6 +1390,23 @@ extension EditorViewTests {
     #expect(abs(try line().minY - before.minY) < 1)
   }
 
+  /// Once the reader's line is put back, the page scrolls where it is moved.
+  @Test func thePageScrollsFreelyAfterANewBodySetting() throws {
+    let edits = Edits(writing: long)
+    let page = HostedPage(screen(edits: edits))
+    let editor = try #require(editorView(in: page))
+    let scroll: UIScrollView = editor
+    scroll.contentOffset.y = 1_500
+    page.settle()
+    let setting = try #require(BodySetting(base: 20, lineHeight: 40, tracking: 50))
+    page.show(screen(edits: edits, setting: setting))
+    page.settle()
+    let target = scroll.contentOffset.y + 300
+    scroll.contentOffset.y = target
+    page.settle()
+    #expect(abs(scroll.contentOffset.y - target) < 1)
+  }
+
   /// Scrolled to its end and set smaller, the page stops at its new end: the reader's line would
   /// be above it.
   @Test func aSmallerBodySettingAtThePagesEndStopsAtItsEnd() throws {

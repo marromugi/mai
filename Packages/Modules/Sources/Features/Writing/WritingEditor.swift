@@ -214,7 +214,7 @@ struct WritingTextView: UIViewControllerRepresentable {
     view.restyling = true
     defer { view.restyling = false }
     context.coordinator.found = nil
-    if let shown = view.lines, shown != lines { view.keepTheReadingPosition() }
+    if view.lines != lines { view.keepTheReadingPosition() }
     view.lines = lines
     // For one line, until the page measures the title on the type area.
     view.titleSpacing = lines.placement.spacing(belowTitleOf: lines.scale.lineHeight(.heading))
@@ -959,12 +959,10 @@ final class PlaceholderTextView: UITextView {
   private var kept: ReadingPosition?
 
   /// Puts the reading position back at the next layout, as the text is set in new lines: in
-  /// layout, not while SwiftUI updates the page, which hears the title's cut-off as it scrolls. A
-  /// position already waiting stays, since the text hasn't been laid out from it yet. Called before
-  /// the text is set again.
+  /// layout, not while SwiftUI updates the page, which hears the title's cut-off as it scrolls.
+  /// Called before the text is set again.
   func keepTheReadingPosition() {
-    if kept == nil { kept = readingPosition() }
-    setNeedsLayout()
+    kept = readingPosition()
   }
 
   /// Where the reader is: the character at the top of what the page shows clear of its insets,
