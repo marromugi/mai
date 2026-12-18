@@ -7,7 +7,7 @@ import UIKit
 /// stays where it is. `bottomMargin` is left below `bottom` at the page's end, and the caret is
 /// kept above it. `titleCutOff` hears how much of the title has scrolled above the page's top, from
 /// 0 to 1. The first line is the title, set as `textStyle(.heading)` sets it, with 「タイトル」 in
-/// the tertiary colour while it is empty; the lines after it are the body, set as `Text(body:)`
+/// the palette's placeholder colour while it is empty; the lines after it are the body, set as `Text(body:)`
 /// sets it, `scale.space(.m)` below the title, as the page set them apart. Whatever the edit — a
 /// line deleted, a line break typed or taken out — the first line is the title. `changed` hears the
 /// title, body, links and recordings after each edit, except while text is being composed (marked) by an input

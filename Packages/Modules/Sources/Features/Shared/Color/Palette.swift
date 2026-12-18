@@ -31,10 +31,16 @@ extension Color {
 }
 
 extension UIColor {
-  /// `color` of the palette the view it is drawn in is shown in.
+  /// `color` of the palette the view it is drawn in is shown in. One color for each `color`, so
+  /// text set in it twice is set in the same color.
   static func palette(_ color: KeyPath<Palette, UIColor>) -> UIColor {
-    UIColor { traits in traits.palette[keyPath: color].resolvedColor(with: traits) }
+    if let made = paletteColors[color] { return made }
+    let made = UIColor { traits in traits.palette[keyPath: color].resolvedColor(with: traits) }
+    paletteColors[color] = made
+    return made
   }
+
+  private static var paletteColors: [KeyPath<Palette, UIColor>: UIColor] = [:]
 }
 
 extension UITraitCollection {
