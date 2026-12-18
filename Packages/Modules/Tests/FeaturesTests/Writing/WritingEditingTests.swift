@@ -1365,6 +1365,44 @@ extension EditorViewTests {
     #expect(shown().contains(caret))
   }
 
+  /// Set in a new body setting, the page keeps the line at the top of what it shows where it was on
+  /// the screen, though every line breaks anew.
+  @Test func aNewBodySettingKeepsTheReadersLineInPlace() throws {
+    let edits = Edits(writing: long)
+    let page = HostedPage(screen(edits: edits))
+    let editor = try #require(editorView(in: page))
+    let scroll: UIScrollView = editor
+    scroll.contentOffset.y = 1_500
+    page.settle()
+    let shown = scroll.convert(scroll.bounds.inset(by: scroll.adjustedContentInset), to: nil)
+    let point = editor.convert(
+      CGPoint(x: editor.textContainerInset.left + 1, y: shown.minY + 1), from: nil)
+    let location = editor.offset(
+      from: editor.beginningOfDocument, to: try #require(editor.closestPosition(to: point)))
+    let line = {
+      editor.convert(try rect(of: NSRange(location: location, length: 1), in: editor), to: nil)
+    }
+    let before = try line()
+    let setting = try #require(BodySetting(base: 20, lineHeight: 40, tracking: 50))
+    page.show(screen(edits: edits, setting: setting))
+    page.settle()
+    #expect(abs(try line().minY - before.minY) < 1)
+  }
+
+  /// Set in a new body setting with its top showing, the page stays at its top.
+  @Test func aNewBodySettingLeavesThePagesTopShowing() throws {
+    let edits = Edits(writing: long)
+    let page = HostedPage(screen(edits: edits))
+    let editor = try #require(editorView(in: page))
+    let scroll: UIScrollView = editor
+    let top = scroll.contentOffset.y
+    let setting = try #require(BodySetting(base: 20, lineHeight: 40, tracking: 50))
+    page.show(screen(edits: edits, setting: setting))
+    page.settle()
+    #expect(scroll.contentOffset.y == top)
+    #expect(top == -scroll.adjustedContentInset.top)
+  }
+
   /// Scrolled to its end, a writing of 100,000 characters shows its last line above the bottom of
   /// the page: what the page shows there is the text's end.
   @Test func aVeryLongWritingScrollsToItsEnd() throws {
