@@ -2,8 +2,9 @@ import CoreGraphics
 
 /// The design tokens at one Dynamic Type size, for one body setting.
 /// Every length is its value at the default size and the standard body setting times `scale`, so
-/// their ratios hold at every size; the exceptions are the body's line height and tracking, which
-/// the body setting chooses, and the type area, fitted again to the body's characters.
+/// their ratios hold at every size; the exceptions are the body's line height, `bodyLineHeight`,
+/// and its tracking, which the body setting chooses, and the type area, fitted again to the body's
+/// characters.
 public struct TypeScale: Equatable, Sendable {
   /// The Dynamic Type factor.
   public let factor: CGFloat
@@ -30,7 +31,7 @@ public struct TypeScale: Equatable, Sendable {
     Self.standardSize(role) * scale
   }
 
-  /// The body's is the body setting's. Every other role's is size × leading, rounded up to the
+  /// The body's is `bodyLineHeight`. Every other role's is size × leading, rounded up to the
   /// line grid at the default size; both are then scaled.
   public func lineHeight(_ role: TextRole) -> CGFloat {
     let standard =
