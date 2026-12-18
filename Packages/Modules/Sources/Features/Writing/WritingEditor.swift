@@ -214,7 +214,7 @@ struct WritingTextView: UIViewControllerRepresentable {
     view.restyling = true
     defer { view.restyling = false }
     context.coordinator.found = nil
-    let reading = view.lines != lines ? view.readingPosition() : nil
+    if let shown = view.lines, shown != lines { view.keepTheReadingPosition() }
     view.lines = lines
     // For one line, until the page measures the title on the type area.
     view.titleSpacing = lines.placement.spacing(belowTitleOf: lines.scale.lineHeight(.heading))
@@ -246,7 +246,6 @@ struct WritingTextView: UIViewControllerRepresentable {
       length: min(selection.length, length - min(selection.location, length)))
     Coordinator.typeInTheLinesRole(in: view)
     view.setNeedsLayout()
-    if let reading { view.keep(reading) }
   }
 
   /// Text still being composed when the editor goes away is kept, as if composing had ended.
@@ -844,6 +843,10 @@ final class PlaceholderTextView: UITextView {
 
   override func layoutSubviews() {
     super.layoutSubviews()
+    if let kept {
+      self.kept = nil
+      keep(kept)
+    }
     let fitted = placeholder.sizeThatFits(
       CGSize(width: textContainer.size.width, height: .greatestFiniteMagnitude))
     placeholder.frame = CGRect(
@@ -951,10 +954,22 @@ final class PlaceholderTextView: UITextView {
     }
   }
 
+  /// The reading position the next layout puts back.
+  private var kept: ReadingPosition?
+
+  /// Puts the reading position back at the next layout, as the text is set in new lines: in
+  /// layout, not while SwiftUI updates the page, which hears the title's cut-off as it scrolls. A
+  /// position already waiting stays, since the text hasn't been laid out from it yet. Called before
+  /// the text is set again.
+  func keepTheReadingPosition() {
+    if kept == nil { kept = readingPosition() }
+    setNeedsLayout()
+  }
+
   /// Where the reader is: the character at the top of what the page shows clear of its insets,
   /// and how far below the page's offset its line's top is. Nil while the page's top shows, which
   /// stays at the top as the text is set again.
-  func readingPosition() -> ReadingPosition? {
+  private func readingPosition() -> ReadingPosition? {
     let shownTop = contentOffset.y + adjustedContentInset.top
     guard shownTop >= 1 else { return nil }
     let point = CGPoint(
@@ -967,8 +982,7 @@ final class PlaceholderTextView: UITextView {
 
   /// Scrolls so `reading`'s line is as far below the page's offset as it was, within how far the
   /// page scrolls.
-  func keep(_ reading: ReadingPosition) {
-    layoutIfNeeded()
+  private func keep(_ reading: ReadingPosition) {
     // A line far from what is laid out is placed by an estimate; laid out there, it moves.
     for _ in 0..<3 {
       guard let line = lineRect(at: reading.location) else { return }

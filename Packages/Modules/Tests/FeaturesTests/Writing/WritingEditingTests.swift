@@ -1390,18 +1390,41 @@ extension EditorViewTests {
     #expect(abs(try line().minY - before.minY) < 1)
   }
 
+  /// Scrolled to its end and set smaller, the page stops at its new end: the reader's line would
+  /// be above it.
+  @Test func aSmallerBodySettingAtThePagesEndStopsAtItsEnd() throws {
+    let edits = Edits(writing: long)
+    let page = HostedPage(screen(edits: edits))
+    let editor = try #require(editorView(in: page))
+    let scroll: UIScrollView = editor
+    let end = {
+      scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
+    }
+    // TextKit sets the text's height from the lines it has laid out: the end moves as it lays out
+    // the lines near it.
+    for _ in 0..<5 {
+      scroll.contentOffset.y = end()
+      page.settle()
+    }
+    let setting = try #require(BodySetting(base: 12, lineHeight: 16, tracking: -50))
+    page.show(screen(edits: edits, setting: setting))
+    page.settle()
+    #expect(abs(scroll.contentOffset.y - end()) < 1)
+  }
+
   /// Set in a new body setting with its top showing, the page stays at its top.
   @Test func aNewBodySettingLeavesThePagesTopShowing() throws {
     let edits = Edits(writing: long)
     let page = HostedPage(screen(edits: edits))
     let editor = try #require(editorView(in: page))
     let scroll: UIScrollView = editor
-    let top = scroll.contentOffset.y
+    page.settle()
+    let top = -scroll.adjustedContentInset.top
+    #expect(scroll.contentOffset.y == top)
     let setting = try #require(BodySetting(base: 20, lineHeight: 40, tracking: 50))
     page.show(screen(edits: edits, setting: setting))
     page.settle()
     #expect(scroll.contentOffset.y == top)
-    #expect(top == -scroll.adjustedContentInset.top)
   }
 
   /// Scrolled to its end, a writing of 100,000 characters shows its last line above the bottom of
