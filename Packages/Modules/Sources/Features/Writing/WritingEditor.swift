@@ -687,7 +687,7 @@ extension UITextView {
 /// each across its width, and the text on the type area between them, set where the page's own
 /// `Text`s would set it.
 final class WritingPageController: UIViewController {
-  let textView = PlaceholderTextView(usingTextLayoutManager: true)
+  let textView = PlaceholderTextView(frame: .zero)
   var titleCutOff: (CGFloat) -> Void = { _ in }
   /// Left below `bottom` at the page's end.
   var bottomMargin: CGFloat = 0 {

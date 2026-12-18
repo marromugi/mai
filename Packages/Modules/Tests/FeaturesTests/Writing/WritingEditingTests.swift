@@ -950,7 +950,7 @@ private func paste(_ text: String, into view: UITextView) throws {
 /// reported since.
 @MainActor
 private final class AskedForATitle {
-  let view = PlaceholderTextView(usingTextLayoutManager: true)
+  let view = PlaceholderTextView(frame: .zero)
   private(set) var changes: [WritingText] = []
   private var coordinator: WritingTextView.Coordinator?
   private var asked: TitleRequest?
@@ -1252,6 +1252,7 @@ struct EditorViewTests {
     let page = HostedPage(screen(edits: Edits(writing: long)))
     let editor = try #require(editorView(in: page))
     #expect(page.scrollViews.map { $0 as UIScrollView } == [editor])
+    #expect(editor.textLayoutManager != nil)
     #expect(editor.isScrollEnabled)
     #expect(editor.alwaysBounceVertical)
     #expect(editor.keyboardDismissMode == .interactive)
