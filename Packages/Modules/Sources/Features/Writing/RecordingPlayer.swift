@@ -54,7 +54,7 @@ struct RecordingPlayerFace: View {
       Button(action: toggle) {
         Image(systemName: playing ? "pause.fill" : "play.fill")
           .font(.system(size: 14 * unit))
-          .foregroundStyle(Color(.label))
+          .foregroundStyle(Color.palette(\.label))
           .frame(width: 36 * unit, height: 36 * unit)
           .background(Color(Self.button), in: .circle)
           .contentShape(.rect.inset(by: -4))
@@ -78,7 +78,7 @@ struct RecordingPlayerFace: View {
           .accessibilityHidden(true)
         Text(verbatim: time)
           .font(.system(size: 14 * unit, weight: .medium).monospacedDigit())
-          .foregroundStyle(Color(.label))
+          .foregroundStyle(Color.palette(\.label))
           .fixedSize()
           .padding(.leading, 12 * unit)
           .accessibilityHidden(true)
@@ -87,7 +87,7 @@ struct RecordingPlayerFace: View {
     .padding(.leading, 6 * unit)
     .padding(.trailing, 18 * unit)
     .frame(height: RecordingPlayer.height(scale))
-    .background(Color(.secondarySystemBackground), in: .capsule)
+    .background(Color.palette(\.surface), in: .capsule)
   }
 
   private var time: String {

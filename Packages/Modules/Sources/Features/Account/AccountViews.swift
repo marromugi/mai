@@ -230,7 +230,7 @@ struct RecoveryKeyView: View {
   let done: () -> Void
 
   var body: some View {
-    Form {
+    PaletteForm {
       Section {
         Text(verbatim: lines)
           .font(.title3.monospaced())
@@ -272,7 +272,7 @@ struct RecoveryKeyEntryView: View {
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
-    Form {
+    PaletteForm {
       Section {
         TextField("XXXX-XXXX-XXXX-…", text: $text, axis: .vertical)
           .font(.body.monospaced())

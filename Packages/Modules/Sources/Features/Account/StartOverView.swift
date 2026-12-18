@@ -12,7 +12,7 @@ struct StartOverView: View {
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
-    Form {
+    PaletteForm {
       Section {
       } footer: {
         Text(

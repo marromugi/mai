@@ -14,7 +14,7 @@ struct AccountDeletionView: View {
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
-    Form {
+    PaletteForm {
       Section {
         Label("サーバーの文書", systemImage: "doc.text")
         Label("サーバーの写真", systemImage: "photo")

@@ -28,7 +28,7 @@ struct ReadModeForm: View {
   @State private var revoking: AgentRow?
 
   var body: some View {
-    Form {
+    PaletteForm {
       modeSection
       agentSection
       writingSection

@@ -77,7 +77,7 @@ private struct GestureRow: View {
       Image(icon, bundle: .module)
         .foregroundStyle(.primary)
         .frame(width: 44, height: 44)
-        .background(Color(.secondarySystemBackground), in: .circle)
+        .background(Color.palette(\.surface), in: .circle)
         .accessibilityHidden(true)
       VStack(alignment: .leading, spacing: 4) {
         Text(name)
@@ -115,7 +115,7 @@ struct PageShape: Shape {
 
 #Preview("Bar") {
   TypesettingBar(width: 402, close: {})
-    .background(Color(.secondarySystemBackground))
+    .background(Color.palette(\.surface))
 }
 
 #Preview("Gestures") {

@@ -159,7 +159,7 @@ struct WritingTextView: UIViewControllerRepresentable {
     let view = page.textView
     view.textContainer.lineFragmentPadding = 0
     // The text's own colour, as `TypeScale.attributes` sets it.
-    view.tintColor = .label
+    view.tintColor = .palette(\.label)
     view.backgroundColor = .clear
     view.keyboardDismissMode = .interactive
     // A page of any length keeps clear of the screen's edges and bounces, as a short one too.
@@ -226,7 +226,7 @@ struct WritingTextView: UIViewControllerRepresentable {
     }
     view.attributedText = styled
     var placeholderAttributes = lines.title(spacing: 0)
-    placeholderAttributes[.foregroundColor] = UIColor.tertiaryLabel
+    placeholderAttributes[.foregroundColor] = UIColor.palette(\.placeholder)
     view.placeholder.attributedText = NSAttributedString(
       string: "タイトル", attributes: placeholderAttributes)
     view.showPlaceholderIfUntitled()
@@ -1094,7 +1094,7 @@ extension TypeScale {
     paragraph.lineBreakStrategy = .standard
     var attributes: [NSAttributedString.Key: Any] = [
       .font: font(role, in: families),
-      .foregroundColor: UIColor.label,
+      .foregroundColor: UIColor.palette(\.label),
       .paragraphStyle: paragraph,
       .tracking: tracking(role),
     ]

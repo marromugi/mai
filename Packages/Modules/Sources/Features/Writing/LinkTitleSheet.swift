@@ -10,7 +10,7 @@ struct LinkTitleSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      PaletteForm {
         Section {
           TextField("タイトル", text: $title)
             .focused($focused)

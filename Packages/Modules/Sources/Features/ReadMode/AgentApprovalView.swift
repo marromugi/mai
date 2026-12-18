@@ -24,7 +24,7 @@ struct AgentApprovalView: View {
   }
 
   var body: some View {
-    Form {
+    PaletteForm {
       if let handoff {
         AgentHandoffSections(handoff: handoff)
       } else {

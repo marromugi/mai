@@ -96,7 +96,7 @@ struct WritingScreen: View {
       .background {
         pageShape(below: rowHeight + proxy.safeAreaInsets.bottom)
           .fill(
-            Color(.systemBackground)
+            Color.palette(\.background)
               .shadow(.inner(color: .black.opacity(typesetting ? 0.2 : 0), radius: 10)))
       }
       .overlay(alignment: .top) {
@@ -184,7 +184,7 @@ struct WritingScreen: View {
         }
       }
     }
-    .background(Color(.secondarySystemBackground), ignoresSafeAreaEdges: .all)
+    .background(Color.palette(\.surface), ignoresSafeAreaEdges: .all)
     .onReceive(keyboard(UIResponder.keyboardWillShowNotification)) { _ in
       withAnimation(.easeOut(duration: 0.2)) { keyboardShown = true }
     }
@@ -281,7 +281,7 @@ private struct KeyboardFade: View {
       Color.clear
         .frame(height: 0)
         .background {
-          Color(.systemBackground).ignoresSafeArea(.all, edges: .bottom)
+          Color.palette(\.background).ignoresSafeArea(.all, edges: .bottom)
         }
     }
   }
@@ -438,7 +438,7 @@ struct WritingHeader: View {
         max(0, scale.typeArea(width: width).margin - TextButtonStyle.minimumSide / 2)
       )
       .opacity(away ? 0 : 1)
-      .background(Color(.systemBackground), ignoresSafeAreaEdges: .top)
+      .background(Color.palette(\.background), ignoresSafeAreaEdges: .top)
       .onGeometryChange(for: CGFloat.self, of: \.size.height) { barHeight = $0 }
       EdgeFade(edge: .top)
     }
@@ -447,7 +447,7 @@ struct WritingHeader: View {
     .overlay(alignment: .top) {
       Color.clear
         .frame(height: 0)
-        .background(Color(.systemBackground), ignoresSafeAreaEdges: .top)
+        .background(Color.palette(\.background), ignoresSafeAreaEdges: .top)
     }
   }
 
@@ -489,7 +489,7 @@ struct EdgeFade: View {
 
   var body: some View {
     LinearGradient(
-      colors: [Color(.systemBackground), Color(.systemBackground).opacity(0)],
+      colors: [Color.palette(\.background), Color.palette(\.background).opacity(0)],
       startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top
     )
     .frame(height: Self.height(scale))
