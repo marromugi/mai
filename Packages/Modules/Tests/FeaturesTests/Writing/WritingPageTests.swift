@@ -73,6 +73,14 @@ struct WritingPageTests {
     assertPage(.large, .light, body: setting)
   }
 
+  /// A line height drawn between steps sets the body as the setting with it would.
+  @Test func theBodyTakesTheDrawnLineHeight() throws {
+    let loose = try #require(BodySetting(base: 16, lineHeight: 40, tracking: 0))
+    let drawn = try pageHeight(body: Writing.sampleBody, drawnLineHeight: 40)
+    #expect(drawn == (try pageHeight(body: Writing.sampleBody, setting: loose)))
+    #expect(drawn > (try pageHeight(body: Writing.sampleBody)))
+  }
+
   @Test func typesettingMode() {
     assertPage(.large, .light, typesetting: true)
   }
@@ -180,12 +188,17 @@ private let pageWithALinkAndAMention = Writing(
 
 /// How tall the page's content is, 402 wide.
 @MainActor
-private func pageHeight(title: String, size: DynamicTypeSize) throws -> CGFloat {
+private func pageHeight(
+  title: String = "間合いの調整", body: String = "本文", size: DynamicTypeSize = .large,
+  setting: BodySetting = .standard, drawnLineHeight: CGFloat? = nil
+) throws -> CGFloat {
   let page = HostedPage(
     WritingPage(
-      writing: Writing(title: title, body: "本文"), photos: [], width: 402, back: {},
+      writing: Writing(title: title, body: body), photos: [], width: 402, back: {},
       titleCutOff: { _ in }
     )
+    .environment(\.drawnLineHeight, drawnLineHeight)
+    .environment(\.bodySetting, setting)
     .dynamicTypeSize(size))
   return try #require(page.scrollViews.first).contentSize.height
 }
