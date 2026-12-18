@@ -843,16 +843,17 @@ final class PlaceholderTextView: UITextView {
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    if let kept {
-      self.kept = nil
-      keep(kept)
-    }
     let fitted = placeholder.sizeThatFits(
       CGSize(width: textContainer.size.width, height: .greatestFiniteMagnitude))
     placeholder.frame = CGRect(
       x: textContainerInset.left, y: textContainerInset.top, width: textContainer.size.width,
       height: fitted.height)
     laidOut()
+    // After `laidOut`, which may space the text anew.
+    if let kept {
+      self.kept = nil
+      keep(kept)
+    }
   }
 
   /// What is copied to and pasted from in place of the device's.
@@ -972,8 +973,7 @@ final class PlaceholderTextView: UITextView {
   private func readingPosition() -> ReadingPosition? {
     let shownTop = contentOffset.y + adjustedContentInset.top
     guard shownTop >= 1 else { return nil }
-    let point = CGPoint(
-      x: textContainerInset.left + 1, y: max(shownTop, textContainerInset.top) + 1)
+    let point = CGPoint(x: textContainerInset.left + 1, y: shownTop + 1)
     guard let position = closestPosition(to: point) else { return nil }
     let location = offset(from: beginningOfDocument, to: position)
     guard let line = lineRect(at: location) else { return nil }
@@ -987,20 +987,15 @@ final class PlaceholderTextView: UITextView {
     for _ in 0..<3 {
       guard let line = lineRect(at: reading.location) else { return }
       let lowest = -adjustedContentInset.top
-      let highest = max(
-        lowest, contentSize.height + adjustedContentInset.bottom - bounds.height)
-      let y = min(max(line.minY - reading.lineTop, lowest), highest)
-      guard y != contentOffset.y else { return }
-      contentOffset.y = y
+      let highest = max(lowest, contentSize.height + adjustedContentInset.bottom - bounds.height)
+      contentOffset.y = min(max(line.minY - reading.lineTop, lowest), highest)
       layoutIfNeeded()
     }
   }
 
   /// Where the line of the character at `location` is drawn, in the view's own coordinates.
   private func lineRect(at location: Int) -> CGRect? {
-    let length = (text as NSString).length
-    guard length > 0,
-      let start = position(from: beginningOfDocument, offset: min(location, length - 1)),
+    guard let start = position(from: beginningOfDocument, offset: location),
       let end = position(from: start, offset: 1),
       let range = textRange(from: start, to: end)
     else { return nil }

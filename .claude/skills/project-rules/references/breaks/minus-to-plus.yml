@@ -1,0 +1,6 @@
+id: minus-to-plus
+language: Swift
+rule:
+  pattern: $A - $B
+  kind: additive_expression
+fix: $A + $B

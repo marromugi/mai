@@ -1412,6 +1412,38 @@ extension EditorViewTests {
     #expect(abs(scroll.contentOffset.y - end()) < 1)
   }
 
+  /// Scrolled a little and set smaller, the page goes no further up than its top, and keeps the
+  /// reader's line in place unless it stops there.
+  @Test func aSmallerBodySettingNearThePagesTopStopsAtItsTop() throws {
+    let edits = Edits(writing: long)
+    let large = try #require(BodySetting(base: 24, lineHeight: 44, tracking: 200))
+    let small = try #require(BodySetting(base: 12, lineHeight: 16, tracking: -50))
+    for scrolled in [10.0, 30, 60, 120] {
+      let page = HostedPage(screen(edits: edits, setting: large))
+      let editor = try #require(editorView(in: page))
+      let scroll: UIScrollView = editor
+      page.settle()
+      let top = -scroll.adjustedContentInset.top
+      scroll.contentOffset.y = top + scrolled
+      page.settle()
+      let shown = scroll.convert(scroll.bounds.inset(by: scroll.adjustedContentInset), to: nil)
+      let point = editor.convert(
+        CGPoint(x: editor.textContainerInset.left + 1, y: shown.minY + 1), from: nil)
+      let location = editor.offset(
+        from: editor.beginningOfDocument, to: try #require(editor.closestPosition(to: point)))
+      let line = {
+        editor.convert(try rect(of: NSRange(location: location, length: 1), in: editor), to: nil)
+      }
+      let before = try line()
+      page.show(screen(edits: edits, setting: small))
+      page.settle()
+      #expect(scroll.contentOffset.y >= top, "scrolled \(scrolled)")
+      if scroll.contentOffset.y != top {
+        #expect(abs(try line().minY - before.minY) < 1, "scrolled \(scrolled)")
+      }
+    }
+  }
+
   /// Set in a new body setting with its top showing, the page stays at its top.
   @Test func aNewBodySettingLeavesThePagesTopShowing() throws {
     let edits = Edits(writing: long)
