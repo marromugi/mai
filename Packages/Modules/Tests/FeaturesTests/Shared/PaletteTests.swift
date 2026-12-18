@@ -29,6 +29,16 @@ struct PaletteTests {
     #expect(UIColor.palette(\.label) !== UIColor.palette(\.background))
   }
 
+  /// A palette color resolves off the main thread, where SwiftUI resolves colors while it animates.
+  @MainActor
+  @Test func aPaletteColorResolvesOffTheMainThread() async {
+    let red = UIColor(red: 1, green: 0, blue: 0, alpha: 1)
+    var palette = Palette.system
+    palette.background = red
+    let traits = UITraitCollection { $0.palette = palette }
+    #expect(await resolve(.palette(\.background), with: traits) == red)
+  }
+
   /// With no palette set, iOS's own colors.
   @MainActor
   @Test func withNoPaletteTheSystemColors() throws {
@@ -36,6 +46,11 @@ struct PaletteTests {
     #expect(try page.image().pixel(x: 200, y: 200) == [255, 255, 255, 255])
     #expect(UITraitCollection.current.palette == .system)
   }
+}
+
+@concurrent
+private func resolve(_ color: UIColor, with traits: UITraitCollection) async -> UIColor {
+  color.resolvedColor(with: traits)
 }
 
 private struct UIKitFill: UIViewRepresentable {
