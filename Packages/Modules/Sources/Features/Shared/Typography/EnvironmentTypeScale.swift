@@ -17,7 +17,7 @@ extension View {
   }
 }
 
-private struct DrawnLineHeight: ViewModifier, Animatable {
+struct DrawnLineHeight: ViewModifier, Animatable {
   var lineHeight: CGFloat
 
   var animatableData: CGFloat {

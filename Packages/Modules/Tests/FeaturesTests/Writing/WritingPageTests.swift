@@ -197,7 +197,7 @@ private func pageHeight(
       writing: Writing(title: title, body: body), photos: [], width: 402, back: {},
       titleCutOff: { _ in }
     )
-    .environment(\.drawnLineHeight, drawnLineHeight)
+    .drawingLineHeight(drawnLineHeight ?? CGFloat(setting.lineHeight))
     .environment(\.bodySetting, setting)
     .dynamicTypeSize(size))
   return try #require(page.scrollViews.first).contentSize.height
