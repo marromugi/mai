@@ -410,19 +410,19 @@ struct WritingPage: View {
         $0.recordings = text.recordings
       }
     } top: {
-      let markWidth = 15 * scale.scale
+      let side = TextButtonStyle.minimumSide
       Button(action: back) {
-        BackMark()
-          .stroke(.tertiary, style: StrokeStyle(lineWidth: 2.5 * scale.scale, lineCap: .round))
-          .padding(1.25 * scale.scale)
-          .frame(width: markWidth, height: 17 * scale.scale)
+        Image(systemName: "chevron.left")
+          .font(.title3.weight(.medium))
+          .frame(width: side, height: side)
+          .contentShape(.circle)
       }
-      .buttonStyle(.text)
+      .buttonStyle(.plain)
+      .glassEffect(.regular.interactive(), in: .circle)
       .accessibilityLabel("戻る")
       .allowsHitTesting(backTakesTaps)
       .accessibilityHidden(!backTakesTaps)
-      // Centred on the margin line, unless that would push it past the screen's edge.
-      .padding(.leading, max(0, area.margin - max(markWidth, TextButtonStyle.minimumSide) / 2))
+      .padding(.leading, FloatingGlass.sidePadding(width: width, scale: scale))
       .padding(.bottom, scale.space(.l))
       .frame(maxWidth: .infinity, alignment: .leading)
     } bottom: {
@@ -563,20 +563,6 @@ extension OpenURLAction {
       guard let writing = mentions.writing(linkedBy: url) else { return .systemAction }
       open(writing)
       return .handled
-    }
-  }
-}
-
-/// A short stroke across, met at its trailing end by one that leans down to the trailing side.
-private struct BackMark: Shape {
-  nonisolated func path(in rect: CGRect) -> Path {
-    Path { path in
-      let across = rect.minY + rect.height * 0.35
-      let corner = rect.minX + rect.width * 0.6
-      path.move(to: CGPoint(x: rect.minX, y: across))
-      path.addLine(to: CGPoint(x: corner, y: across))
-      path.move(to: CGPoint(x: corner, y: rect.minY))
-      path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
     }
   }
 }
