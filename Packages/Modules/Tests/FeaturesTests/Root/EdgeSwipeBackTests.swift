@@ -50,6 +50,7 @@ struct EdgeSwipeBackTests {
     let swipe = try #require(stack.interactivePopGestureRecognizer)
     let text = try #require(page.textViews.first)
     #expect(stack.viewControllers.count == 2)
+    #expect(swipe.isEnabled)
     #expect(try begins(swipe))
 
     #expect(text.becomeFirstResponder())
@@ -85,6 +86,14 @@ struct EdgeSwipeBackTests {
         == true)
     let fromAnywhere = try #require(stack.interactiveContentPopGestureRecognizer)
     #expect(decides.gestureRecognizer?(swipe, shouldBeRequiredToFailBy: fromAnywhere) == false)
+  }
+
+  /// Each page shown asks for the decision to be taken; it is taken once and stays the same one.
+  @Test func theDecisionIsTakenOnce() throws {
+    let stack = try shownStack()
+    let first = try #require(stack.interactivePopGestureRecognizer?.delegate)
+    PopFromTheEdge.decide(for: stack)
+    #expect(stack.interactivePopGestureRecognizer?.delegate === first)
   }
 
   /// Asked of whatever decides for the swipe now, and nothing here keeps that alive.

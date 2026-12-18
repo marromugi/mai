@@ -43,7 +43,6 @@ final class PopFromTheEdge: NSObject, UIGestureRecognizerDelegate {
     let decides = PopFromTheEdge(stack)
     objc_setAssociatedObject(stack, &kept, decides, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     stack.interactivePopGestureRecognizer?.delegate = decides
-    stack.interactivePopGestureRecognizer?.isEnabled = true
   }
 
   private init(_ stack: UINavigationController) {
