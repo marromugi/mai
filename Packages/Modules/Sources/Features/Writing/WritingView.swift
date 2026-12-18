@@ -64,6 +64,8 @@ struct WritingScreen: View {
   @State private var rowHeight: CGFloat = 0
   /// The value a typesetting gesture is moving, while one is.
   @State private var moving: BodyAdjustment?
+  /// The body's line height between steps, while a pinch moves it and it eases onto a step.
+  @State private var drawnLineHeight: CGFloat?
   @Environment(\.dismiss) private var dismiss
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.recordings) private var recordings
@@ -126,7 +128,7 @@ struct WritingScreen: View {
         if typesetting {
           Color.clear
             .contentShape(.rect)
-            .bodySettingGestures($setting, moving: $moving)
+            .bodySettingGestures($setting, moving: $moving, lineHeight: $drawnLineHeight)
             .onTapGesture(perform: leaveTypesetting)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel("組版の調整を終える")
@@ -212,6 +214,7 @@ struct WritingScreen: View {
     .onChange(of: writing.recordings) { _, standing in
       recordings?.playback.stop(unlessIn: standing)
     }
+    .drawingLineHeight(drawnLineHeight ?? CGFloat(setting.lineHeight))
     .environment(\.bodySetting, setting)
     .toolbar(.hidden, for: .navigationBar)
   }

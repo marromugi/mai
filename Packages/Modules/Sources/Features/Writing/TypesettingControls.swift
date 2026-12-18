@@ -2,19 +2,23 @@ import SwiftUI
 internal import Typesetting
 
 /// The typesetting bar's content, on the glass the typesetting button grows into: the size, the
-/// line height and the tracking of the environment's body setting, the one `moving` names filled
-/// in; a menu that opens the gestures sheet; and a filled check that calls `close`.
+/// line height and the tracking of the environment's body setting, the line height as it is drawn,
+/// and the one `moving` names filled in; a menu that opens the gestures sheet; and a filled check
+/// that calls `close`.
 struct TypesettingControls: View {
   let moving: BodyAdjustment?
   let close: () -> Void
   @State private var showingGestures = false
   @Environment(\.bodySetting) private var setting
+  @Environment(\.drawnLineHeight) private var drawnLineHeight
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     HStack(spacing: 4) {
       ValueCell(label: "サイズ", value: setting.shown(.base), filled: moving == .base)
-      ValueCell(label: "行送り", value: setting.shown(.lineHeight), filled: moving == .lineHeight)
+      ValueCell(
+        label: "行送り", value: setting.shown(.lineHeight, drawnLineHeight: drawnLineHeight),
+        filled: moving == .lineHeight)
       ValueCell(label: "字間", value: setting.shown(.tracking), filled: moving == .tracking)
       Menu {
         Button("ジェスチャーの説明", systemImage: "hand.draw") { showingGestures = true }

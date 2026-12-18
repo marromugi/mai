@@ -4,8 +4,8 @@ import UIKit
 
 extension TypeScale {
   /// For `body`, at the factor by which the system enlarges body text at `size`, and never less
-  /// than 1.
-  init(_ size: DynamicTypeSize, body: BodySetting) {
+  /// than 1. `bodyLineHeight`, when given, is drawn in place of the body setting's line height.
+  init(_ size: DynamicTypeSize, body: BodySetting, bodyLineHeight: CGFloat? = nil) {
     func bodySize(_ category: UIContentSizeCategory) -> CGFloat {
       UIFont.preferredFont(
         forTextStyle: .body,
@@ -13,7 +13,8 @@ extension TypeScale {
       ).pointSize
     }
     self.init(
-      factor: max(1, bodySize(UIContentSizeCategory(size)) / bodySize(.large)), body: body)
+      factor: max(1, bodySize(UIContentSizeCategory(size)) / bodySize(.large)), body: body,
+      bodyLineHeight: bodyLineHeight)
   }
 
   /// `role`'s font from the first of `families`, falling back through the rest in order.
