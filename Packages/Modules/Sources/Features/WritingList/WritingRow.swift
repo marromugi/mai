@@ -46,6 +46,18 @@ nonisolated extension WritingRow {
 }
 
 extension [WritingRow] {
+  /// The rows whose titles hold `query`, ignoring case, width and diacritics; every row when
+  /// `query` is only spaces.
+  func matching(_ query: String) -> [WritingRow] {
+    let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !query.isEmpty else { return self }
+    return filter {
+      $0.title.range(
+        of: query, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
+        locale: .current) != nil
+    }
+  }
+
   /// The most recently updated first; rows updated at the same moment in `id` order.
   func newestFirst() -> [WritingRow] {
     sorted { ($0.updated, $1.id) > ($1.updated, $0.id) }

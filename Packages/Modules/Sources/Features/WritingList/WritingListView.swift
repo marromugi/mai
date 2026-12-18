@@ -1,8 +1,9 @@
 import SwiftUI
 internal import Typesetting
 
-/// The writings in the order last chosen, newest first until one is, with the settings button in
-/// the navigation bar and a button that starts a writing floating over the bottom trailing corner.
+/// The writings whose titles hold what is typed in the search field, in the order last chosen,
+/// newest first until one is. The search field and the settings button sit in a bar across the
+/// top, and a button that starts a writing floats over the bottom trailing corner.
 public struct WritingListView: View {
   private let rows: [WritingRow]
   private let now: Date
@@ -10,6 +11,7 @@ public struct WritingListView: View {
   private let create: () -> Void
   private let openSettings: () -> Void
   @AppStorage("writingListOrder") private var order = WritingListOrder.newestFirst
+  @State private var query = ""
 
   /// Each row says how long before `now` it was updated. `open` is called with the row tapped,
   /// `create` when the new writing button is, and `openSettings` when the settings button is.
@@ -26,22 +28,69 @@ public struct WritingListView: View {
 
   public var body: some View {
     GeometryReader { proxy in
+      let shown = rows.matching(query)
       ScrollView {
-        WritingListPage(rows: rows, now: now, order: $order, width: proxy.size.width, open: open)
+        WritingListPage(rows: shown, now: now, order: $order, width: proxy.size.width, open: open)
       }
       // So the last row can scroll out from under the button.
       .contentMargins(.bottom, NewWritingButton.side, for: .scrollContent)
+      .scrollDismissesKeyboard(.immediately)
+      .overlay {
+        if shown.isEmpty && !rows.isEmpty {
+          ContentUnavailableView.search(text: query)
+        }
+      }
+      .safeAreaBar(edge: .top) {
+        SearchBar(width: proxy.size.width, query: $query, openSettings: openSettings)
+      }
       .overlay(alignment: .bottomTrailing) {
         NewWritingButton(
           width: proxy.size.width, safeArea: proxy.safeAreaInsets.bottom, create: create)
       }
     }
-    .navigationBarTitleDisplayMode(.inline)
-    .toolbar {
-      ToolbarItem(placement: .topBarTrailing) {
-        Button("設定", systemImage: "gearshape", action: openSettings)
+    .toolbar(.hidden, for: .navigationBar)
+  }
+}
+
+/// A glass search field and, 12 points after it, a round glass settings button, the pair as far
+/// in from the screen's edges as the new writing button.
+private struct SearchBar: View {
+  let width: CGFloat
+  @Binding var query: String
+  let openSettings: () -> Void
+  @EnvironmentTypeScale private var scale
+
+  var body: some View {
+    let side = TextButtonStyle.minimumSide
+    HStack(spacing: 12) {
+      HStack(spacing: scale.space(.xs)) {
+        Image(systemName: "magnifyingglass")
+          .foregroundStyle(.secondary)
+        TextField("検索", text: $query)
+          .submitLabel(.search)
+          .autocorrectionDisabled()
+        if !query.isEmpty {
+          Button("消去", systemImage: "xmark.circle.fill") { query = "" }
+            .labelStyle(.iconOnly)
+            .foregroundStyle(.secondary)
+            .buttonStyle(.plain)
+        }
       }
+      .padding(.horizontal, scale.space(.s))
+      .frame(height: side)
+      .glassEffect(.regular.interactive(), in: .capsule)
+      Button(action: openSettings) {
+        Image(systemName: "gearshape")
+          .font(.title3.weight(.medium))
+          .frame(width: side, height: side)
+          .contentShape(.circle)
+      }
+      .buttonStyle(.plain)
+      .glassEffect(.regular.interactive(), in: .circle)
+      .accessibilityLabel("設定")
     }
+    .padding(.horizontal, FloatingGlass.sidePadding(width: width, scale: scale))
+    .padding(.vertical, scale.space(.xs))
   }
 }
 

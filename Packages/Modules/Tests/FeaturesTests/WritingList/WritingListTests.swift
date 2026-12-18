@@ -114,6 +114,25 @@ struct WritingListTests {
       rows.sorted(.mostCharactersFirst).map(\.id) == [4, 6, 2, 5, 1, 3].map(UUID.init(sample:)))
   }
 
+  @Test(arguments: [
+    ("パン", [1]),
+    ("hello", [2]),
+    ("ＨＥＬＬＯ", [2]),
+    ("  朝  ", [1, 3]),
+    ("", [1, 2, 3, 4]),
+    (" ", [1, 2, 3, 4]),
+    ("夜", []),
+  ])
+  func rowsMatchTheQueryInTheirTitles(_ query: String, _ expected: [Int]) {
+    let rows = [
+      WritingRow(id: UUID(sample: 1), title: "朝にパンを焼く", characterCount: 0, updated: now),
+      WritingRow(id: UUID(sample: 2), title: "Hello, World!", characterCount: 0, updated: now),
+      WritingRow(id: UUID(sample: 3), title: "朝", characterCount: 0, updated: now),
+      WritingRow(id: UUID(sample: 4), title: "", characterCount: 0, updated: now),
+    ]
+    #expect(rows.matching(query).map(\.id) == expected.map(UUID.init(sample:)))
+  }
+
   /// The chosen order is remembered by these names; changing one forgets what was chosen.
   @Test func ordersAreRememberedByTheirNames() {
     #expect(WritingListOrder.allCases.map(\.rawValue) == ["updated", "characterCount"])
