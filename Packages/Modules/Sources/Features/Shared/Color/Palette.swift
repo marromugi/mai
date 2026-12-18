@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// The colors the app's own screens are drawn in.
-struct Palette: Equatable {
+nonisolated struct Palette: Equatable, Sendable {
   /// A page.
   var background: UIColor
   /// What sits a step above a page: a bar, a control.
@@ -44,7 +44,7 @@ extension Palette {
 }
 
 extension UIColor {
-  fileprivate convenience init(hex: UInt32) {
+  fileprivate nonisolated convenience init(hex: UInt32) {
     self.init(
       red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
       blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
@@ -65,17 +65,20 @@ extension View {
 
 extension Color {
   /// `color` of the palette the view it is drawn in is shown in.
-  static func palette(_ color: KeyPath<Palette, UIColor>) -> Color {
+  static func palette(_ color: KeyPath<Palette, UIColor> & Sendable) -> Color {
     Color(uiColor: .palette(color))
   }
 }
 
 extension UIColor {
   /// `color` of the palette the view it is drawn in is shown in. One color for each `color`, so
-  /// text set in it twice is set in the same color.
-  static func palette(_ color: KeyPath<Palette, UIColor>) -> UIColor {
+  /// text set in it twice is set in the same color. It resolves on any thread, as SwiftUI resolves
+  /// colors off the main thread.
+  static func palette(_ color: KeyPath<Palette, UIColor> & Sendable) -> UIColor {
     if let made = paletteColors[color] { return made }
-    let made = UIColor { traits in traits.palette[keyPath: color].resolvedColor(with: traits) }
+    let made = UIColor { @Sendable traits in
+      traits.palette[keyPath: color].resolvedColor(with: traits)
+    }
     paletteColors[color] = made
     return made
   }
@@ -84,7 +87,7 @@ extension UIColor {
 }
 
 extension UITraitCollection {
-  var palette: Palette { self[PaletteTrait.self] }
+  nonisolated var palette: Palette { self[PaletteTrait.self] }
 }
 
 extension UIMutableTraits {
@@ -94,7 +97,7 @@ extension UIMutableTraits {
   }
 }
 
-private enum PaletteTrait: UITraitDefinition {
+nonisolated private enum PaletteTrait: UITraitDefinition {
   static let defaultValue = Palette.system
   static let affectsColorAppearance = true
 }
