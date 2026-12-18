@@ -112,6 +112,71 @@ struct BodyGestureTests {
     }
   }
 
+  @Test func betweenStepsTheValueFollowsTheMovement() {
+    var run = SteppedAdjustment(.lineHeight, from: standard)
+    #expect(run.continuous == 28)
+    run.move(to: 8)
+    #expect(run.continuous == 29)
+    #expect(run.nearest.lineHeight == 28)
+    run.move(to: 24)
+    #expect(run.continuous == 31)
+    #expect(run.nearest.lineHeight == 32)
+    run.move(to: -40)
+    #expect(run.continuous == 23)
+    #expect(run.nearest.lineHeight == 24)
+  }
+
+  @Test func theValueRunsOnThroughAStep() {
+    var run = SteppedAdjustment(.lineHeight, from: standard)
+    run.move(to: 31.99)
+    #expect(run.setting == standard)
+    #expect(abs(run.continuous - 32) < 0.01)
+    run.move(to: 32)
+    #expect(run.continuous == 32)
+    run.move(to: 40)
+    #expect(run.continuous == 33)
+  }
+
+  @Test func atAnEndTheValueStaysThereAndMovingBackDrawsBackAtOnce() {
+    var run = SteppedAdjustment(.lineHeight, from: standard)
+    let points = BodyAdjustment.lineHeight.pointsPerStep
+    run.move(to: 100 * points)
+    #expect(run.continuous == CGFloat(BodySetting.lineHeights.upperBound))
+    run.move(to: 99.5 * points)
+    #expect(run.continuous == CGFloat(BodySetting.lineHeights.upperBound - 2))
+    #expect(run.nearest.lineHeight == BodySetting.lineHeights.upperBound)
+  }
+
+  @Test func theNearestStepBelowZeroRoundsToTheCloserStep() {
+    var run = SteppedAdjustment(.tracking, from: standard)
+    run.move(to: -14)
+    #expect(run.continuous == -14)
+    #expect(run.nearest.tracking == -10)
+    run.move(to: -16)
+    #expect(run.nearest.tracking == -20)
+  }
+
+  @Test func everyValueBetweenStepsStaysInRangeAndNearItsSteps() {
+    var random = SplitMix64(seed: 157)
+    for adjustment in BodyAdjustment.allCases {
+      var run = SteppedAdjustment(adjustment, from: standard)
+      let step = CGFloat(adjustment.step)
+      for _ in 0..<2000 {
+        run.move(to: CGFloat(random.next() % 4001) / 2 - 1000)
+        let value = run.continuous
+        let range = adjustment.range
+        #expect(CGFloat(range.lowerBound) <= value && value <= CGFloat(range.upperBound))
+        #expect(abs(value - CGFloat(run.setting[adjustment])) < step)
+        let nearest = run.nearest
+        #expect(abs(CGFloat(nearest[adjustment]) - value) <= step / 2)
+        #expect(nearest[adjustment] % adjustment.step == 0)
+        for other in BodyAdjustment.allCases where other != adjustment {
+          #expect(nearest[other] == standard[other])
+        }
+      }
+    }
+  }
+
   @Test func aVerticalPinchMovesTheLineHeight() {
     guard var pinch = BodyPinch(CGPoint(x: 200, y: 300), CGPoint(x: 210, y: 400), from: standard)
     else {
