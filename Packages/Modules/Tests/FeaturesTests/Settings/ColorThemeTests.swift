@@ -8,7 +8,24 @@ struct ColorThemeTests {
   /// The theme is remembered under this key and as these values; changing either forgets it.
   @Test func isRememberedByName() {
     #expect(ColorTheme.key == "colorTheme")
-    #expect(ColorTheme.allCases.map(\.rawValue) == ["system", "light", "dark"])
+    #expect(
+      ColorTheme.allCases.map(\.rawValue) == [
+        "system", "light", "dark",
+        "tokyoNight", "midnightCafe", "deepForest", "inkStone", "velvetPlum", "nightAquarium",
+        "emberGlow", "neonRain",
+        "paperLantern", "sakuraRain", "morningMist", "matchaLatte", "lemonSherbet", "lavenderHaze",
+        "seaGlass", "apricotTea",
+      ])
+  }
+
+  /// Every theme is in one group of the list, and each group's are light or dark as it says.
+  @Test func everyThemeIsListedOnce() {
+    #expect(
+      ColorTheme.standard + ColorTheme.darkThemes + ColorTheme.lightThemes == ColorTheme.allCases)
+    #expect(ColorTheme.darkThemes.allSatisfy { $0.userInterfaceStyle == .dark })
+    #expect(ColorTheme.lightThemes.allSatisfy { $0.userInterfaceStyle == .light })
+    #expect(ColorTheme.standard.allSatisfy { $0.palette == .system })
+    #expect((ColorTheme.darkThemes + ColorTheme.lightThemes).allSatisfy { $0.palette != .system })
   }
 
   /// The app's root is shown in the remembered theme; with `system`, nothing remembered, or any
@@ -17,6 +34,7 @@ struct ColorThemeTests {
   @Test(
     arguments: [
       ("dark", UIUserInterfaceStyle.dark), ("light", .light), ("system", .unspecified),
+      ("tokyoNight", .dark), ("paperLantern", .light),
       (nil, .unspecified), ("", .unspecified), ("Dark", .unspecified), ("sepia", .unspecified),
     ] as [(String?, UIUserInterfaceStyle)])
   func rootShowsTheRememberedTheme(_ remembered: String?, _ style: UIUserInterfaceStyle) throws {

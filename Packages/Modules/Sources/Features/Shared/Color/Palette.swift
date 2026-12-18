@@ -15,12 +15,52 @@ struct Palette: Equatable {
   var groupedBackground: UIColor
   /// A row of a grouped list.
   var groupedRow: UIColor
+  /// Controls and links; nil is the app's own accent color.
+  var accent: UIColor?
 
   /// iOS's own colors, light or dark as the window is.
   static let system = Palette(
     background: .systemBackground, surface: .secondarySystemBackground, label: .label,
     placeholder: .tertiaryLabel, groupedBackground: .systemGroupedBackground,
-    groupedRow: .secondarySystemGroupedBackground)
+    groupedRow: .secondarySystemGroupedBackground, accent: nil)
+}
+
+extension Palette {
+  /// A theme's colors, each as 0xRRGGBB. `surface` is a step lighter than `background` in a dark
+  /// theme and a step darker in a light one, so a grouped list's rows are always the lighter.
+  static func theme(dark: Bool, background: UInt32, surface: UInt32, label: UInt32, accent: UInt32)
+    -> Palette
+  {
+    let background = UIColor(hex: background)
+    let surface = UIColor(hex: surface)
+    let label = UIColor(hex: label)
+    return Palette(
+      background: background, surface: surface, label: label,
+      placeholder: label.withAlphaComponent(0.3),
+      groupedBackground: dark ? background : surface,
+      groupedRow: dark ? surface : background,
+      accent: UIColor(hex: accent))
+  }
+}
+
+extension UIColor {
+  fileprivate convenience init(hex: UInt32) {
+    self.init(
+      red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+      blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+  }
+}
+
+extension View {
+  /// Shows this view and what it presents in `palette`: its text in the palette's label color,
+  /// lighter text that color faded, and its controls in the palette's accent.
+  func palette(_ palette: Palette) -> some View {
+    environment(\.palette, palette)
+      // Nil leaves the style unset, which no `foregroundStyle` does: lists draw their headers,
+      // footers, and values differently once any style is set.
+      .foregroundColor(palette == .system ? nil : Color(uiColor: palette.label))
+      .tint(palette.accent.map(Color.init(uiColor:)))
+  }
 }
 
 extension Color {

@@ -29,6 +29,25 @@ struct SettingsTests {
     assertSettings(remembering: nil, colorScheme: .dark)
   }
 
+  /// The form in a theme's own colors, 「カラーテーマ」 reading its name.
+  @Test(arguments: [ColorTheme.tokyoNight, .paperLantern])
+  func settingsInATheme(_ theme: ColorTheme) {
+    assertSettings(remembering: nil, theme: theme.rawValue, shownIn: theme, named: theme.rawValue)
+  }
+
+  /// Every theme with a sample of its colors, the chosen one checked.
+  @MainActor
+  @Test(arguments: [ColorTheme.system, .tokyoNight, .paperLantern])
+  func theThemes(_ theme: ColorTheme) {
+    let page = HostedPage(
+      NavigationStack { ColorThemeView(theme: .constant(theme)) }
+        .colorTheme(theme)
+        .environment(\.colorScheme, theme.colorScheme ?? .light))
+    assertSnapshot(
+      of: page.image(), as: .image(precision: 1, perceptualPrecision: 0.995),
+      named: theme.rawValue)
+  }
+
   @Test func settingsAtTheLargestSize() {
     assertSettings(remembering: nil, size: .accessibility5)
   }
@@ -42,6 +61,8 @@ private func assertSettings(
   fontStack: String? = nil,
   colorScheme: ColorScheme = .light,
   size: DynamicTypeSize = .large,
+  shownIn shown: ColorTheme = .system,
+  named name: String? = nil,
   testName: String = #function
 ) {
   let suite = "SettingsTests.\(testName)"
@@ -62,7 +83,9 @@ private func assertSettings(
     SettingsView(fonts: FontLibrary(server: nil))
       .defaultAppStorage(store)
       .dynamicTypeSize(size)
-      .environment(\.colorScheme, colorScheme))
+      .colorTheme(shown)
+      .environment(\.colorScheme, shown.colorScheme ?? colorScheme))
   assertSnapshot(
-    of: page.image(), as: .image(precision: 1, perceptualPrecision: 0.995), testName: testName)
+    of: page.image(), as: .image(precision: 1, perceptualPrecision: 0.995), named: name,
+    testName: testName)
 }
