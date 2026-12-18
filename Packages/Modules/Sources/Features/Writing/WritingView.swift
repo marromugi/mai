@@ -3,7 +3,7 @@ internal import Typesetting
 
 /// A writing's page: its title, body, and `photos` on the type area, under a back mark, over the
 /// bottom row. The title and body are always editable, each change handed to `edit`. The row's
-/// typesetting button enters the typesetting mode, and a tap or 「閉じる」 leaves it; its camera takes a
+/// typesetting button enters the typesetting mode, and a tap or the bar's check leaves it; its camera takes a
 /// photo with `camera` and hands it to `photoTaken`, and its microphone makes a recording with the
 /// environment's `recordings` and puts it in the body. Where one of `others`' titles appears in the
 /// body, it links to that writing, and a tap on it calls `open` with it. The body's own links open
@@ -36,7 +36,7 @@ struct WritingView: View {
 /// off the top, the header fades in to stand in for it. While the keyboard is up, the header slides
 /// up and the bottom row down under the keyboard, both fading, and a button over the page's bottom trailing corner closes it. In the mode the page stops scrolling and lifts off the desk
 /// above the typesetting bar, the typesetting gestures over it step `setting`, and a tap or the
-/// bar's 「閉じる」 leaves the mode. The bottom row's camera sets `takingPhoto`, which covers the
+/// bar's check leaves the mode. The bottom row's camera sets `takingPhoto`, which covers the
 /// page with `camera`'s screen until it takes a photo or is cancelled. Its microphone opens the
 /// recording sheet, and the recording kept goes into the body where the caret was, or at its end. A tap on a mention of one of
 /// `others` in the body calls `open` with it. When `startsTyping`, it opens with the caret in the
@@ -62,7 +62,10 @@ struct WritingScreen: View {
   @State private var found: FoundMentions?
   /// The bottom row's height, as laid out.
   @State private var rowHeight: CGFloat = 0
+  /// The value a typesetting gesture is moving, while one is.
+  @State private var moving: BodyAdjustment?
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.recordings) private var recordings
 
   var body: some View {
@@ -123,10 +126,8 @@ struct WritingScreen: View {
         if typesetting {
           Color.clear
             .contentShape(.rect)
-            .bodySettingGestures($setting)
-            .onTapGesture {
-              withAnimation { typesetting = false }
-            }
+            .bodySettingGestures($setting, moving: $moving)
+            .onTapGesture(perform: leaveTypesetting)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel("組版の調整を終える")
             // Gone at once on leaving, so a touch right after the tap scrolls the page.
@@ -134,9 +135,9 @@ struct WritingScreen: View {
         }
       }
       .safeAreaInset(edge: .bottom, spacing: 0) {
-        // Hidden, not removed, in the mode: the row sets the inset's height in and out of it, so
-        // the scroll offset isn't clamped. The bar lies over it. Removed while the keyboard is up,
-        // so its height goes to the page.
+        // Kept in the mode, where its typesetting button's glass grows into the bar, at the same
+        // height: the inset stays, so the scroll offset isn't clamped. Removed while the keyboard
+        // is up, so its height goes to the page.
         let row = BottomRow(
           width: proxy.size.width, safeArea: proxy.safeAreaInsets.bottom,
           cameraAvailable: camera.isAvailable,
@@ -148,24 +149,16 @@ struct WritingScreen: View {
           record: record,
           adjustTypesetting: {
             closeKeyboard()
-            withAnimation { typesetting = true }
-          })
+            withAnimation(reduceMotion ? nil : Self.enterMode) { typesetting = true }
+          },
+          typesetting: typesetting, moving: moving, leaveTypesetting: leaveTypesetting)
         Group {
-          if typesetting {
-            row.hidden()
-          } else if !keyboardShown {
+          if typesetting || !keyboardShown {
             row
               .transition(.move(edge: .bottom).combined(with: .opacity))
           }
         }
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { rowHeight = $0 }
-        .overlay {
-          if typesetting {
-            TypesettingBar(
-              width: proxy.size.width,
-              close: { withAnimation { typesetting = false } })
-          }
-        }
       }
       // The keyboard comes up over the page, which the editor keeps the text clear of: resized under
       // it, the page would be cut short at once, above where the keyboard is still to come.
@@ -236,6 +229,13 @@ struct WritingScreen: View {
     }
   }
 
+  private func leaveTypesetting() {
+    withAnimation(reduceMotion ? nil : Self.leaveMode) {
+      typesetting = false
+      moving = nil
+    }
+  }
+
   private func closeKeyboard() {
     UIApplication.shared.sendAction(
       #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
@@ -246,8 +246,12 @@ struct WritingScreen: View {
   /// `below` is how far the screen runs on under the page's frame: out of the mode the page's
   /// bottom is there, behind the glass.
   private func pageShape(below: CGFloat) -> PageShape {
-    typesetting ? PageShape(cornerRadius: 32, lift: 12) : PageShape(cornerRadius: 0, lift: -below)
+    typesetting ? PageShape(cornerRadius: 36, lift: 36) : PageShape(cornerRadius: 0, lift: -below)
   }
+
+  /// Into the typesetting mode with a little bounce, out of it quick and still.
+  private static let enterMode = Animation.bouncy(duration: 0.5, extraBounce: 0.1)
+  private static let leaveMode = Animation.smooth(duration: 0.35)
 }
 
 /// A round glass button that closes the keyboard, over where the typesetting button is.
@@ -289,7 +293,10 @@ private struct KeyboardFade: View {
 
 /// The camera and the microphone on one glass capsule at the leading margin, and the typesetting
 /// button on a glass circle at the trailing one, floating over the page above a bottom safe area
-/// `safeArea` high. The camera and the microphone are dimmed where there is none.
+/// `safeArea` high. The camera and the microphone are dimmed where there is none. While
+/// `typesetting`, the typesetting button's glass grows into the typesetting bar, with `moving`
+/// filled in, and the camera and microphone's glass goes; the row keeps its height, and the bar
+/// runs up past its top.
 struct BottomRow: View {
   let width: CGFloat
   let safeArea: CGFloat
@@ -298,22 +305,40 @@ struct BottomRow: View {
   let takePhoto: () -> Void
   let record: () -> Void
   let adjustTypesetting: () -> Void
+  var typesetting = false
+  var moving: BodyAdjustment?
+  var leaveTypesetting: () -> Void = {}
   @EnvironmentTypeScale private var scale
+  @Namespace private var glass
 
   var body: some View {
-    GlassEffectContainer {
+    GlassEffectContainer(spacing: 16) {
       HStack(spacing: 0) {
-        HStack(spacing: 0) {
-          GlassIconButton(icon: "camera", label: "写真を撮る", action: takePhoto)
-            .disabled(!cameraAvailable)
-          GlassIconButton(icon: "microphone", label: "録音する", action: record)
-            .disabled(!microphoneAvailable)
+        if typesetting {
+          // The hidden button keeps the row's height; the bar runs up past it.
+          GlassIconButton(icon: "typesetting", label: "組版を調整", action: {})
+            .hidden()
+            .frame(maxWidth: .infinity)
+            .overlay(alignment: .bottom) {
+              TypesettingControls(moving: moving, close: leaveTypesetting)
+                .glassEffect(.regular, in: .capsule)
+                .glassEffectID(GlassID.typesetting, in: glass)
+            }
+        } else {
+          HStack(spacing: 0) {
+            GlassIconButton(icon: "camera", label: "写真を撮る", action: takePhoto)
+              .disabled(!cameraAvailable)
+            GlassIconButton(icon: "microphone", label: "録音する", action: record)
+              .disabled(!microphoneAvailable)
+          }
+          .padding(.horizontal, 4)
+          .glassEffect(.regular.interactive(), in: .capsule)
+          .glassEffectID(GlassID.tools, in: glass)
+          Spacer(minLength: 0)
+          GlassIconButton(icon: "typesetting", label: "組版を調整", action: adjustTypesetting)
+            .glassEffect(.regular.interactive(), in: .circle)
+            .glassEffectID(GlassID.typesetting, in: glass)
         }
-        .padding(.horizontal, 4)
-        .glassEffect(.regular.interactive(), in: .capsule)
-        Spacer(minLength: 0)
-        GlassIconButton(icon: "typesetting", label: "組版を調整", action: adjustTypesetting)
-          .glassEffect(.regular.interactive(), in: .circle)
       }
     }
     .padding(.horizontal, FloatingGlass.sidePadding(width: width, scale: scale))
@@ -322,6 +347,10 @@ struct BottomRow: View {
   }
 
   private static let largestIcon = DynamicTypeSize.accessibility1
+
+  private nonisolated enum GlassID {
+    case tools, typesetting
+  }
 }
 
 /// One of the app's own icons, `icon` in the asset catalog, as a button to lay on glass.

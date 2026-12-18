@@ -137,6 +137,26 @@ struct WritingPageTests {
     assertBottomRow(.light, .accessibility5)
   }
 
+  /// In the mode the typesetting button's glass is the bar: size, line height and tracking, the
+  /// menu, and the check.
+  @Test func typesettingBar() throws {
+    let setting = try #require(BodySetting(base: 20, lineHeight: 40, tracking: 50))
+    assertBottomRow(.light, typesetting: true, body: setting)
+  }
+
+  @Test func typesettingBarInDarkMode() {
+    assertBottomRow(.dark, typesetting: true)
+  }
+
+  @Test func typesettingBarAtTheLargestSize() {
+    assertBottomRow(.light, .accessibility5, typesetting: true)
+  }
+
+  /// The value a gesture is moving is filled in, larger.
+  @Test func typesettingBarWhileAPinchMovesTheLineHeight() {
+    assertBottomRow(.light, typesetting: true, moving: .lineHeight)
+  }
+
   /// The shrunk page set from the writing's body setting.
   @Test func typesettingModeWithABodySetting() throws {
     let setting = try #require(BodySetting(base: 20, lineHeight: 40, tracking: 50))
@@ -239,6 +259,9 @@ private func assertBottomRow(
   _ colorScheme: ColorScheme,
   _ size: DynamicTypeSize = .large,
   cameraAvailable: Bool = true,
+  typesetting: Bool = false,
+  moving: BodyAdjustment? = nil,
+  body: BodySetting = .standard,
   fileID: StaticString = #fileID,
   file: StaticString = #filePath,
   testName: String = #function,
@@ -248,9 +271,12 @@ private func assertBottomRow(
   assertSnapshot(
     of: BottomRow(
       width: 402, safeArea: 0, cameraAvailable: cameraAvailable, microphoneAvailable: true,
-      takePhoto: {}, record: {}, adjustTypesetting: {}
+      takePhoto: {}, record: {}, adjustTypesetting: {}, typesetting: typesetting, moving: moving
     )
+    // Room for the bar, which runs up past the row's top.
+    .padding(.top, typesetting ? 24 : 0)
     .frame(width: 402)
+    .environment(\.bodySetting, body)
     .background(.gray)
     .dynamicTypeSize(size)
     .environment(\.colorScheme, colorScheme),

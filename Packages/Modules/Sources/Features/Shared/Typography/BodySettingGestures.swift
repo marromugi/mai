@@ -5,10 +5,13 @@ internal import Typesetting
 extension View {
   /// Steps `setting` by the typesetting gestures over this view, with a light haptic on each
   /// step: a vertical pinch moves the line height, a horizontal pinch the tracking, and a
-  /// one-finger drag up or down the base.
-  func bodySettingGestures(_ setting: Binding<BodySetting>) -> some View {
-    gesture(BodyPinchReader(setting: setting))
-      .gesture(BodyDragReader(setting: setting))
+  /// one-finger drag up or down the base. `moving` holds the value moved by the gesture that
+  /// began last, until that gesture ends.
+  func bodySettingGestures(
+    _ setting: Binding<BodySetting>, moving: Binding<BodyAdjustment?> = .constant(nil)
+  ) -> some View {
+    gesture(BodyPinchReader(setting: setting, moving: moving))
+      .gesture(BodyDragReader(setting: setting, moving: moving))
   }
 }
 
@@ -45,6 +48,7 @@ private final class GestureRun<Gesture> {
 /// recognizer.
 private struct BodyPinchReader: UIGestureRecognizerRepresentable {
   @Binding var setting: BodySetting
+  @Binding var moving: BodyAdjustment?
 
   func makeCoordinator(converter: CoordinateSpaceConverter) -> GestureRun<BodyPinch> {
     GestureRun()
@@ -60,19 +64,25 @@ private struct BodyPinchReader: UIGestureRecognizerRepresentable {
     case .began:
       let pinch = recognizer.touchDown.flatMap { BodyPinch($0.0, $0.1, from: setting) }
       run.begin(pinch, in: recognizer.view)
+      if let pinch { moving = pinch.adjustment.adjustment }
       follow(recognizer, run)
     case .changed:
       follow(recognizer, run)
     default:
-      run.end()
+      end(run)
     }
+  }
+
+  private func end(_ run: GestureRun<BodyPinch>) {
+    if let pinch = run.gesture, moving == pinch.adjustment.adjustment { moving = nil }
+    run.end()
   }
 
   private func follow(_ recognizer: TouchDownPinchRecognizer, _ run: GestureRun<BodyPinch>) {
     guard var pinch = run.gesture else { return }
     // Once either finger lifts, the pinch is over: a finger landing again is a new touch.
     guard let (first, second) = recognizer.fingers else {
-      run.end()
+      end(run)
       return
     }
     pinch.move(first, second)
@@ -123,6 +133,7 @@ private final class TouchDownPinchRecognizer: UIPinchGestureRecognizer {
 
 private struct BodyDragReader: UIGestureRecognizerRepresentable {
   @Binding var setting: BodySetting
+  @Binding var moving: BodyAdjustment?
 
   func makeCoordinator(converter: CoordinateSpaceConverter) -> GestureRun<BodyDrag> {
     GestureRun()
@@ -140,10 +151,12 @@ private struct BodyDragReader: UIGestureRecognizerRepresentable {
     case .began:
       let drag = recognizer.translation.flatMap { BodyDrag(translation: $0, from: setting) }
       run.begin(drag, in: recognizer.view)
+      if drag != nil { moving = .base }
       follow(recognizer, run)
     case .changed:
       follow(recognizer, run)
     default:
+      if run.gesture != nil, moving == .base { moving = nil }
       run.end()
     }
   }
