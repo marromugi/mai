@@ -72,8 +72,7 @@ extension Color {
 
 extension UIColor {
   /// `color` of the palette the view it is drawn in is shown in. One color for each `color`, so
-  /// text set in it twice is set in the same color. It resolves on any thread, as SwiftUI resolves
-  /// colors off the main thread.
+  /// text set in it twice is set in the same color. The color resolves on any thread.
   static func palette(_ color: KeyPath<Palette, UIColor> & Sendable) -> UIColor {
     if let made = paletteColors[color] { return made }
     let made = UIColor { @Sendable traits in
