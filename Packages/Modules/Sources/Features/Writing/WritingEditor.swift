@@ -697,7 +697,8 @@ final class WritingPageController: UIViewController {
   /// under the keyboard, so the text is kept clear of it by this much more room below.
   private var keyboardInset: CGFloat {
     guard let keyboardEnd, let window = textView.window else { return 0 }
-    let page = textView.convert(textView.bounds, to: window)
+    // From the frame, not the bounds: the bounds move with the scroll.
+    let page = (textView.superview ?? window).convert(textView.frame, to: window)
     let keyboard = window.convert(keyboardEnd, from: window.screen.coordinateSpace)
     return max(0, page.maxY - textView.safeAreaInsets.bottom - keyboard.minY)
   }
