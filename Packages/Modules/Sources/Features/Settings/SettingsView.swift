@@ -51,7 +51,7 @@ struct SettingsView: View {
 
 /// iOS's grouped list of settings. Its 「フォント」 section leads to `fontStack`, the families text
 /// is set in, and steps `defaultSetting`, the body setting a writing is set in until its own is
-/// adjusted, over a sample set in both; its 「カラーテーマ」 section chooses `theme`; its 「同期」
+/// adjusted, over a sample set in both; its 「カラーテーマ」 row leads to `theme`'s choices; its 「同期」
 /// section opens the plans, followed, where there is a server, by the account's (`AccountRows`).
 struct SettingsForm: View {
   @Binding var defaultSetting: BodySetting
@@ -91,12 +91,12 @@ struct SettingsForm: View {
       } footer: {
         Text("原稿はそれぞれ、執筆画面で組版を調整するまで、この設定で組まれます。")
       }
-      Section("カラーテーマ") {
-        Picker("カラーテーマ", selection: $theme) {
-          ForEach(ColorTheme.allCases) { Text($0.title) }
+      Section {
+        NavigationLink {
+          ColorThemeView(theme: $theme)
+        } label: {
+          LabeledContent("カラーテーマ", value: theme.title)
         }
-        .pickerStyle(.inline)
-        .labelsHidden()
       }
       Section {
         NavigationLink("同期のプラン") { PlansView() }

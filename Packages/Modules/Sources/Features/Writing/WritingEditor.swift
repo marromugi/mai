@@ -182,7 +182,8 @@ struct WritingTextView: UIViewControllerRepresentable {
     view.player = { [environment] id in
       AnyView(
         RecordingPlayer(id: id, recordings: environment.recordings)
-          .environment(\.bodySetting, environment.bodySetting))
+          .environment(\.bodySetting, environment.bodySetting)
+          .palette(environment.palette))
     }
     handle?.view = view
     handle?.coordinator = context.coordinator

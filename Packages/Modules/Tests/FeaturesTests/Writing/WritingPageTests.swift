@@ -34,6 +34,25 @@ struct WritingPageTests {
     assertPage(.large, .dark, writing: pageWithALinkAndAMention, others: [nightDesk])
   }
 
+  /// Each theme of its own colors: the page, its text, and the bottom row's glass over them.
+  @Test(arguments: ColorTheme.allCases.dropFirst(3))
+  func pageInATheme(_ theme: ColorTheme) {
+    assertSnapshot(
+      of: WritingScreen(
+        writing: pageWithALinkAndAMention, others: [nightDesk], open: { _ in }, edit: { _ in },
+        photos: [], setting: .constant(.standard),
+        typesetting: .constant(false), takingPhoto: .constant(false),
+        camera: .standIn(taking: nil),
+        photoTaken: { _ in }
+      )
+      .frame(width: 402, height: 874)
+      .background(Color.palette(\.background))
+      .colorTheme(theme)
+      .environment(\.colorScheme, theme.colorScheme ?? .light),
+      as: .image(precision: 1, perceptualPrecision: 0.995, layout: .sizeThatFits),
+      named: theme.rawValue)
+  }
+
   @Test func pageAtTheLargestSize() {
     assertPage(.accessibility5, .light)
   }
