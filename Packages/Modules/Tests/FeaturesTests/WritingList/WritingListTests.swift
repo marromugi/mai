@@ -237,7 +237,7 @@ struct WritingListTests {
             updated: movedFromNow(DateComponents(hour: 3))),
         ],
         now: now,
-        order: .constant(.newestFirst),
+        order: .newestFirst,
         width: 402
       )
       .environment(\.calendar, calendar)
@@ -331,7 +331,7 @@ private func assertList(
     of: scrolled(
       WritingListPage(
         rows: WritingRow.samples(now: now, calendar: calendar), now: now,
-        order: .constant(order), width: 402
+        order: order, width: 402
       )
       .dynamicTypeSize(size)
       .environment(\.calendar, calendar)

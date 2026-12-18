@@ -12,6 +12,14 @@ enum WritingListOrder: String, CaseIterable, Identifiable {
     case .mostCharactersFirst: "文字数の多い順"
     }
   }
+
+  /// The name of this order's icon in the asset catalog.
+  var icon: String {
+    switch self {
+    case .newestFirst: "sort-clock"
+    case .mostCharactersFirst: "sort-hash"
+    }
+  }
 }
 
 extension [WritingRow] {
