@@ -48,6 +48,18 @@ struct SettingsTests {
       named: theme.rawValue)
   }
 
+  /// The rest of the list, scrolled to its end.
+  @MainActor
+  @Test func theLastThemes() throws {
+    let page = HostedPage(
+      NavigationStack { ColorThemeView(theme: .constant(.system)) }.colorTheme(.system))
+    let list = try #require(page.scrollViews.first)
+    list.contentOffset.y =
+      list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height
+    page.settle()
+    assertSnapshot(of: page.image(), as: .image(precision: 1, perceptualPrecision: 0.995))
+  }
+
   @Test func settingsAtTheLargestSize() {
     assertSettings(remembering: nil, size: .accessibility5)
   }
