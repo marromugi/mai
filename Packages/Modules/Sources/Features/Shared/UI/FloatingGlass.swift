@@ -1,0 +1,24 @@
+import SwiftUI
+internal import Typesetting
+
+/// How far glass buttons that float over a page sit from the screen's edges.
+enum FloatingGlass {
+  /// The room at the leading and trailing edges: a button `TextButtonStyle.minimumSide` wide is
+  /// centred on the margin line, and a wider one reaches further in from the same edge. Never less
+  /// than a small space.
+  static func sidePadding(width: CGFloat, scale: TypeScale) -> CGFloat {
+    max(
+      scale.space(.s),
+      scale.typeArea(width: width).margin - TextButtonStyle.minimumSide / 2)
+  }
+
+  /// The room below, from a bottom safe area `safeArea` high: 24 points off the screen's bottom,
+  /// beside the home indicator, or a small space on a screen without one. Negative where that
+  /// reaches into the safe area.
+  static func bottomPadding(safeArea: CGFloat, scale: TypeScale) -> CGFloat {
+    // The keyboard's height counts in the safe area while it is up.
+    safeArea > 0 ? 24 - min(safeArea, homeIndicator) : scale.space(.s)
+  }
+
+  private static let homeIndicator: CGFloat = 34
+}

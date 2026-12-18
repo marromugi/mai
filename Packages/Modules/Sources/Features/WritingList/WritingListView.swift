@@ -32,7 +32,8 @@ public struct WritingListView: View {
       // So the last row can scroll out from under the button.
       .contentMargins(.bottom, NewWritingButton.side, for: .scrollContent)
       .overlay(alignment: .bottomTrailing) {
-        NewWritingButton(width: proxy.size.width, create: create)
+        NewWritingButton(
+          width: proxy.size.width, safeArea: proxy.safeAreaInsets.bottom, create: create)
       }
     }
     .navigationBarTitleDisplayMode(.inline)
@@ -44,15 +45,15 @@ public struct WritingListView: View {
   }
 }
 
-/// A round glass button with a pencil, centred on the trailing margin line where that keeps it a
-/// small space off the screen's edge.
+/// A round glass button with a pencil at the trailing margin, above a bottom safe area `safeArea`
+/// high.
 private struct NewWritingButton: View {
   let width: CGFloat
+  let safeArea: CGFloat
   let create: () -> Void
   @EnvironmentTypeScale private var scale
 
   var body: some View {
-    let margin = scale.typeArea(width: width).margin
     Button(action: create) {
       Image(systemName: "square.and.pencil")
         .font(.title3.weight(.medium))
@@ -62,8 +63,8 @@ private struct NewWritingButton: View {
     .buttonStyle(.plain)
     .glassEffect(.regular.interactive(), in: .circle)
     .accessibilityLabel("新しい文書")
-    .padding(.trailing, max(scale.space(.s), margin - Self.side / 2))
-    .padding(.bottom, scale.space(.s))
+    .padding(.trailing, FloatingGlass.sidePadding(width: width, scale: scale))
+    .padding(.bottom, FloatingGlass.bottomPadding(safeArea: safeArea, scale: scale))
   }
 
   static let side: CGFloat = 56

@@ -3,7 +3,7 @@ internal import Typesetting
 
 /// A writing's page: its title, body, and `photos` on the type area, under a back mark, over the
 /// bottom row. The title and body are always editable, each change handed to `edit`. The row's
-/// 「組版を調整」 enters the typesetting mode, and a tap or 「閉じる」 leaves it; its camera takes a
+/// typesetting button enters the typesetting mode, and a tap or 「閉じる」 leaves it; its camera takes a
 /// photo with `camera` and hands it to `photoTaken`, and its microphone makes a recording with the
 /// environment's `recordings` and puts it in the body. Where one of `others`' titles appears in the
 /// body, it links to that writing, and a tap on it calls `open` with it. The body's own links open
@@ -60,6 +60,8 @@ struct WritingScreen: View {
   /// Found once per body and set of others, not at every update: the scroll updates the screen
   /// each frame. While the body changes, found once it rests for `FoundMentions.rest`.
   @State private var found: FoundMentions?
+  /// The bottom row's height, as laid out.
+  @State private var rowHeight: CGFloat = 0
   @Environment(\.dismiss) private var dismiss
   @Environment(\.recordings) private var recordings
 
@@ -70,8 +72,8 @@ struct WritingScreen: View {
         width: proxy.size.width, scrolls: !typesetting, editor: editor,
         back: { dismiss() }, backTakesTaps: !keyboardShown, titleCutOff: { titleCutOff = $0 }
       )
-      // Scrolls under the status bar, as the page's insets let it.
-      .ignoresSafeArea(.container, edges: .top)
+      // Scrolls under the status bar and the glass at the bottom, as the page's insets let it.
+      .ignoresSafeArea(.container, edges: .vertical)
       .environment(\.openURL, .opening(found?.mentions ?? [], with: open))
       .task(id: MentionSource(body: writing.body, others: others)) {
         if found != nil {
@@ -86,11 +88,13 @@ struct WritingScreen: View {
       .overlay(alignment: .bottom) {
         if !typesetting {
           EdgeFade(edge: .bottom)
+            .frame(maxHeight: .infinity, alignment: .bottom)
+            .ignoresSafeArea(.container, edges: .bottom)
         }
       }
-      .clipShape(pageShape)
+      .clipShape(pageShape(below: rowHeight + proxy.safeAreaInsets.bottom))
       .background {
-        pageShape
+        pageShape(below: rowHeight + proxy.safeAreaInsets.bottom)
           .fill(
             Color(.systemBackground)
               .shadow(.inner(color: .black.opacity(typesetting ? 0.2 : 0), radius: 10)))
@@ -134,7 +138,8 @@ struct WritingScreen: View {
         // the scroll offset isn't clamped. The bar lies over it. Removed while the keyboard is up,
         // so its height goes to the page.
         let row = BottomRow(
-          width: proxy.size.width, cameraAvailable: camera.isAvailable,
+          width: proxy.size.width, safeArea: proxy.safeAreaInsets.bottom,
+          cameraAvailable: camera.isAvailable,
           microphoneAvailable: recordings != nil,
           takePhoto: {
             recordings?.playback.stop()
@@ -153,6 +158,7 @@ struct WritingScreen: View {
               .transition(.move(edge: .bottom).combined(with: .opacity))
           }
         }
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) { rowHeight = $0 }
         .overlay {
           if typesetting {
             TypesettingBar(
@@ -237,20 +243,20 @@ struct WritingScreen: View {
 
   /// The page's outline: in the typesetting mode its bottom lifts off the desk with rounded corners,
   /// so the paper's edge shows; out of it, the page fills the screen.
-  private var pageShape: PageShape {
-    typesetting ? PageShape(cornerRadius: 32, lift: 12) : PageShape(cornerRadius: 0, lift: 0)
+  /// `below` is how far the screen runs on under the page's frame: out of the mode the page's
+  /// bottom is there, behind the glass.
+  private func pageShape(below: CGFloat) -> PageShape {
+    typesetting ? PageShape(cornerRadius: 32, lift: 12) : PageShape(cornerRadius: 0, lift: -below)
   }
 }
 
-/// A round glass button that closes the keyboard, centred on the trailing margin line unless that
-/// would push it past the screen's edge.
+/// A round glass button that closes the keyboard, over where the typesetting button is.
 private struct CloseKeyboardButton: View {
   let width: CGFloat
   let close: () -> Void
   @EnvironmentTypeScale private var scale
 
   var body: some View {
-    let margin = scale.typeArea(width: width).margin
     Button(action: close) {
       Image(systemName: "keyboard.chevron.compact.down")
         .font(.body.weight(.medium))
@@ -261,7 +267,7 @@ private struct CloseKeyboardButton: View {
     .buttonStyle(.plain)
     .glassEffect(.regular.interactive(), in: .circle)
     .accessibilityLabel("キーボードを閉じる")
-    .padding(.trailing, max(0, margin - TextButtonStyle.minimumSide / 2))
+    .padding(.trailing, FloatingGlass.sidePadding(width: width, scale: scale))
     .padding(.bottom, scale.space(.s))
   }
 }
@@ -281,10 +287,12 @@ private struct KeyboardFade: View {
   }
 }
 
-/// The camera on the leading margin with the microphone and the underlined 「組版を調整」 beside
-/// it. The camera and the microphone are dimmed where there is none.
+/// The camera and the microphone on one glass capsule at the leading margin, and the typesetting
+/// button on a glass circle at the trailing one, floating over the page above a bottom safe area
+/// `safeArea` high. The camera and the microphone are dimmed where there is none.
 struct BottomRow: View {
   let width: CGFloat
+  let safeArea: CGFloat
   let cameraAvailable: Bool
   let microphoneAvailable: Bool
   let takePhoto: () -> Void
@@ -293,45 +301,54 @@ struct BottomRow: View {
   @EnvironmentTypeScale private var scale
 
   var body: some View {
-    let margin = scale.typeArea(width: width).margin
-    // The 44-point tap areas centred on the margin lines, as the header's chevron is, unless that
-    // would push them past the screen's edge.
-    let edge = max(0, margin - TextButtonStyle.minimumSide / 2)
-    HStack(spacing: scale.space(.s)) {
+    GlassEffectContainer {
       HStack(spacing: 0) {
-        Button(action: takePhoto) {
-          Image(systemName: "camera").dynamicTypeSize(...Self.largestIcon)
+        HStack(spacing: 0) {
+          GlassIconButton(icon: "camera", label: "写真を撮る", action: takePhoto)
+            .disabled(!cameraAvailable)
+          GlassIconButton(icon: "microphone", label: "録音する", action: record)
+            .disabled(!microphoneAvailable)
         }
-        .buttonStyle(.text)
-        .disabled(!cameraAvailable)
-        .accessibilityLabel("写真を撮る")
-        Button(action: record) {
-          Image(systemName: "mic").dynamicTypeSize(...Self.largestIcon)
-        }
-        .buttonStyle(.text)
-        .disabled(!microphoneAvailable)
-        .accessibilityLabel("録音する")
+        .padding(.horizontal, 4)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        Spacer(minLength: 0)
+        GlassIconButton(icon: "typesetting", label: "組版を調整", action: adjustTypesetting)
+          .glassEffect(.regular.interactive(), in: .circle)
       }
-      .padding(.leading, edge)
-      Button(action: adjustTypesetting) {
-        ButtonLabel("組版を調整")
-      }
-      .buttonStyle(.text)
-      .underline()
-      .lineLimit(1)
-      .minimumScaleFactor(0.5)
-      Spacer(minLength: 0)
     }
-    .background(Color(.systemBackground))
+    .padding(.horizontal, FloatingGlass.sidePadding(width: width, scale: scale))
+    .padding(.bottom, FloatingGlass.bottomPadding(safeArea: safeArea, scale: scale))
+    .dynamicTypeSize(...Self.largestIcon)
   }
 
-  /// Icons grow no further, so the label keeps its room between them.
   private static let largestIcon = DynamicTypeSize.accessibility1
+}
+
+/// One of the app's own icons, `icon` in the asset catalog, as a button to lay on glass.
+private struct GlassIconButton: View {
+  let icon: String
+  let label: LocalizedStringKey
+  let action: () -> Void
+  @ScaledMetric(relativeTo: .body) private var iconSide: CGFloat = 28
+  @ScaledMetric(relativeTo: .body) private var side: CGFloat = 48
+
+  var body: some View {
+    Button(action: action) {
+      Image(icon, bundle: .module)
+        .resizable()
+        .frame(width: iconSide, height: iconSide)
+        .frame(
+          width: max(side, TextButtonStyle.minimumSide),
+          height: max(side, TextButtonStyle.minimumSide))
+    }
+    .buttonStyle(.text)
+    .accessibilityLabel(label)
+  }
 }
 
 /// The page laid out across a screen `width` wide, scrolling while `scrolls`: the back mark, then
 /// the title, the body with the mentions `found` in it linked, and the photos after its last
-/// paragraph, piled as one stack, on the type area, with room for the bottom fade below them at the
+/// paragraph, piled as one stack, on the type area, with a fade's height of room below them at the
 /// page's end, where the caret stops too. The title and body are one editor, and each change goes to `edit`. `titleCutOff`
 /// hears how much of the title has scrolled above the page's top, from 0 to 1. The back mark takes
 /// no taps and is hidden from VoiceOver unless `backTakesTaps`.
