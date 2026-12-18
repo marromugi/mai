@@ -777,6 +777,10 @@ final class WritingPageController: UIViewController {
     if textView.contentInset.bottom != below {
       textView.contentInset.bottom = below
     }
+    // The scroll indicator stops at the keyboard's top too.
+    if textView.verticalScrollIndicatorInsets.bottom != keyboardInset {
+      textView.verticalScrollIndicatorInsets.bottom = keyboardInset
+    }
     let shownHeight = textView.bounds.inset(by: textView.adjustedContentInset).height
     if shownHeight < height {
       // Less of the page shows, as with the keyboard up.
