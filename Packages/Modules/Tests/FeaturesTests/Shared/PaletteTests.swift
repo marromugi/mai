@@ -22,6 +22,13 @@ struct PaletteTests {
     #expect(try image.pixel(x: 200, y: 650) == [255, 0, 0, 255])
   }
 
+  /// Each of the palette's colors is one color however often it is asked for, and not another's.
+  @MainActor
+  @Test func eachOfThePalettesColorsIsOneColor() {
+    #expect(UIColor.palette(\.label) === UIColor.palette(\.label))
+    #expect(UIColor.palette(\.label) !== UIColor.palette(\.background))
+  }
+
   /// With no palette set, iOS's own colors.
   @MainActor
   @Test func withNoPaletteTheSystemColors() throws {
