@@ -1,42 +1,81 @@
 import SwiftUI
+internal import Typesetting
 
-/// The bar under the page in the typesetting mode: 「組版の調整」 and a round question mark that
-/// opens the gestures sheet on the leading margin, and the underlined 「閉じる」 on the trailing one.
-struct TypesettingBar: View {
-  let width: CGFloat
+/// The typesetting bar's content, on the glass the typesetting button grows into: the size, the
+/// line height and the tracking of the environment's body setting, the one `moving` names filled
+/// in; a menu that opens the gestures sheet; and a filled check that calls `close`.
+struct TypesettingControls: View {
+  let moving: BodyAdjustment?
   let close: () -> Void
   @State private var showingGestures = false
-  @EnvironmentTypeScale private var scale
+  @Environment(\.bodySetting) private var setting
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
-    let margin = scale.typeArea(width: width).margin
-    HStack(spacing: 0) {
-      Text("組版の調整")
-        .font(.subheadline.weight(.semibold))
-        .tracking(0.6)
-        // One line at every size, shrunk where it would otherwise be cut.
-        .lineLimit(1)
-        .minimumScaleFactor(0.5)
-        .accessibilityAddTraits(.isHeader)
-      Button {
-        showingGestures = true
+    HStack(spacing: 4) {
+      ValueCell(label: "サイズ", value: "\(setting.base)pt", filled: moving == .base)
+      ValueCell(label: "行送り", value: "\(setting.lineHeight)pt", filled: moving == .lineHeight)
+      ValueCell(
+        label: "字間", value: Self.tracking(setting.tracking), filled: moving == .tracking)
+      Menu {
+        Button("ジェスチャーの説明", systemImage: "hand.draw") { showingGestures = true }
       } label: {
-        Image(systemName: "questionmark.circle.fill")
-          .font(.title2)
+        Image(systemName: "ellipsis")
+          .font(.body.weight(.semibold))
+          .foregroundStyle(Color.palette(\.label))
+          .frame(width: 44, height: Self.side)
+          .contentShape(.rect)
       }
-      .buttonStyle(.text)
-      .accessibilityLabel("組版のジェスチャー")
-      Spacer(minLength: 0)
+      .accessibilityLabel("組版のメニュー")
       Button(action: close) {
-        ButtonLabel("閉じる")
+        Image(systemName: "checkmark")
+          .font(.body.weight(.bold))
+          .foregroundStyle(Color.palette(\.background))
+          .frame(width: Self.side, height: Self.side)
+          .background(Color.palette(\.label), in: .circle)
       }
-      .buttonStyle(.text)
-      .underline()
+      .buttonStyle(.plain)
+      .accessibilityLabel("組版の調整を終える")
     }
-    .padding(.horizontal, margin)
+    .padding(8)
+    .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: moving)
     .sheet(isPresented: $showingGestures) {
       TypesettingGestures()
     }
+  }
+
+  /// In thousandths of an em, shown in percent; none is ベタ.
+  static func tracking(_ tracking: Int) -> String {
+    guard tracking != 0 else { return "ベタ" }
+    return String(format: "%+g%%", Double(tracking) / 10)
+  }
+
+  private static let side: CGFloat = 48
+}
+
+/// One value of the bar: its name small over it. Filled, it lies larger on a dark capsule.
+private struct ValueCell: View {
+  let label: LocalizedStringKey
+  let value: String
+  let filled: Bool
+
+  var body: some View {
+    VStack(spacing: 1) {
+      Text(label)
+        .font(.caption2)
+        .opacity(0.7)
+      Text(value)
+        .font((filled ? Font.body : Font.subheadline).weight(.bold).monospacedDigit())
+        .contentTransition(.numericText())
+    }
+    .lineLimit(1)
+    .minimumScaleFactor(0.6)
+    .foregroundStyle(filled ? Color.palette(\.background) : Color.palette(\.label))
+    .frame(maxWidth: .infinity, minHeight: 48)
+    .background {
+      Capsule().fill(Color.palette(\.label)).opacity(filled ? 1 : 0)
+    }
+    .accessibilityElement(children: .combine)
   }
 }
 
@@ -114,7 +153,9 @@ struct PageShape: Shape {
 }
 
 #Preview("Bar") {
-  TypesettingBar(width: 402, close: {})
+  TypesettingControls(moving: .lineHeight, close: {})
+    .glassEffect(.regular, in: .capsule)
+    .padding()
     .background(Color.palette(\.surface))
 }
 
