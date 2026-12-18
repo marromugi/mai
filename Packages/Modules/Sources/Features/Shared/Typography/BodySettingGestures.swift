@@ -73,8 +73,8 @@ private struct BodyPinchReader: UIGestureRecognizerRepresentable {
   }
 
   private func end(_ run: GestureRun<BodyPinch>) {
+    if let pinch = run.gesture, moving == pinch.adjustment.adjustment { moving = nil }
     run.end()
-    moving = nil
   }
 
   private func follow(_ recognizer: TouchDownPinchRecognizer, _ run: GestureRun<BodyPinch>) {
@@ -155,8 +155,8 @@ private struct BodyDragReader: UIGestureRecognizerRepresentable {
     case .changed:
       follow(recognizer, run)
     default:
+      if run.gesture != nil, moving == .base { moving = nil }
       run.end()
-      moving = nil
     }
   }
 

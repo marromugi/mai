@@ -13,10 +13,9 @@ struct TypesettingControls: View {
 
   var body: some View {
     HStack(spacing: 4) {
-      ValueCell(label: "サイズ", value: "\(setting.base)pt", filled: moving == .base)
-      ValueCell(label: "行送り", value: "\(setting.lineHeight)pt", filled: moving == .lineHeight)
-      ValueCell(
-        label: "字間", value: Self.tracking(setting.tracking), filled: moving == .tracking)
+      ValueCell(label: "サイズ", value: setting.shown(.base), filled: moving == .base)
+      ValueCell(label: "行送り", value: setting.shown(.lineHeight), filled: moving == .lineHeight)
+      ValueCell(label: "字間", value: setting.shown(.tracking), filled: moving == .tracking)
       Menu {
         Button("ジェスチャーの説明", systemImage: "hand.draw") { showingGestures = true }
       } label: {
@@ -42,12 +41,6 @@ struct TypesettingControls: View {
     .sheet(isPresented: $showingGestures) {
       TypesettingGestures()
     }
-  }
-
-  /// In thousandths of an em, shown in percent; none is ベタ.
-  static func tracking(_ tracking: Int) -> String {
-    guard tracking != 0 else { return "ベタ" }
-    return String(format: "%+g%%", Double(tracking) / 10)
   }
 
   private static let side: CGFloat = 48
