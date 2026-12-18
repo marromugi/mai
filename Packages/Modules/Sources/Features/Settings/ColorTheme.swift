@@ -97,7 +97,8 @@ enum ColorTheme: String, CaseIterable, Identifiable {
     }
   }
 
-  /// The theme's own colors, each as 0xRRGGBB; nil with iOS's colors.
+  /// The theme's own colors, each as 0xRRGGBB; nil with iOS's colors. The label and the accent
+  /// each stand at 4.5 to 1 or more against the background and the surface.
   private var colors: (background: UInt32, surface: UInt32, label: UInt32, accent: UInt32)? {
     switch self {
     case .system, .light, .dark: nil
@@ -109,14 +110,14 @@ enum ColorTheme: String, CaseIterable, Identifiable {
     case .nightAquarium: (0x0F1F24, 0x172B31, 0xCFE5E8, 0x5CC1CF)
     case .emberGlow: (0x1E1A19, 0x2A2422, 0xECDCD2, 0xE8804F)
     case .neonRain: (0x1B1D22, 0x262A31, 0xD4D9E2, 0xF06FA8)
-    case .paperLantern: (0xF6F0E0, 0xEBE3CF, 0x3B3228, 0xB5651D)
-    case .sakuraRain: (0xFBF1F3, 0xF3E2E6, 0x4A3A40, 0xD9779B)
-    case .morningMist: (0xEEF2F5, 0xE0E7EC, 0x2F3A45, 0x5B8FB9)
-    case .matchaLatte: (0xEEF1E4, 0xE1E6D3, 0x37412E, 0x7A9A4A)
-    case .lemonSherbet: (0xFBF7DC, 0xF1ECC6, 0x413C22, 0xB59A1C)
-    case .lavenderHaze: (0xF3F0FA, 0xE6E0F3, 0x3C3550, 0x8B74C9)
-    case .seaGlass: (0xE9F5F2, 0xD8EBE6, 0x2A4440, 0x3C9D8C)
-    case .apricotTea: (0xFCEFE4, 0xF4DFCD, 0x4A3526, 0xD9793F)
+    case .paperLantern: (0xF6F0E0, 0xEBE3CF, 0x3B3228, 0x985518)
+    case .sakuraRain: (0xFBF1F3, 0xF3E2E6, 0x4A3A40, 0x96526B)
+    case .morningMist: (0xEEF2F5, 0xE0E7EC, 0x2F3A45, 0x446B8B)
+    case .matchaLatte: (0xEEF1E4, 0xE1E6D3, 0x37412E, 0x576D35)
+    case .lemonSherbet: (0xFBF7DC, 0xF1ECC6, 0x413C22, 0x7B6913)
+    case .lavenderHaze: (0xF3F0FA, 0xE6E0F3, 0x3C3550, 0x6C5A9D)
+    case .seaGlass: (0xE9F5F2, 0xD8EBE6, 0x2A4440, 0x2C7366)
+    case .apricotTea: (0xFCEFE4, 0xF4DFCD, 0x4A3526, 0x96532B)
     }
   }
 }
@@ -124,31 +125,44 @@ enum ColorTheme: String, CaseIterable, Identifiable {
 extension View {
   /// Shows the whole window this view is in, every sheet presented in it included, in `theme`.
   func colorTheme(_ theme: ColorTheme) -> some View {
-    palette(theme.palette).background(WindowStyle(style: theme.userInterfaceStyle))
+    palette(theme.palette)
+      .background(WindowStyle(style: theme.userInterfaceStyle, palette: theme.palette))
   }
 }
 
-/// Sets the override of the window it is in, which every sheet follows, back to unspecified
-/// included; `preferredColorScheme` going back to nil leaves an open sheet as it was (#41).
+/// Sets the style and palette of the window it is in, which every sheet follows. A sheet takes
+/// neither from the view that presents it: `preferredColorScheme` going back to nil leaves an open
+/// sheet as it was (#41), and a palette in the environment stops at the sheet's edge.
 private struct WindowStyle: UIViewRepresentable {
   let style: UIUserInterfaceStyle
+  let palette: Palette
 
   func makeUIView(context: Context) -> StylingView {
     StylingView()
   }
 
   func updateUIView(_ view: StylingView, context: Context) {
-    view.style = style
+    view.look = Look(style: style, palette: palette)
+  }
+
+  struct Look: Equatable {
+    var style = UIUserInterfaceStyle.unspecified
+    var palette = Palette.system
   }
 
   final class StylingView: UIView {
-    var style = UIUserInterfaceStyle.unspecified {
-      didSet { window?.overrideUserInterfaceStyle = style }
+    var look = Look() {
+      didSet { if look != oldValue { apply() } }
     }
 
     override func didMoveToWindow() {
       super.didMoveToWindow()
-      window?.overrideUserInterfaceStyle = style
+      apply()
+    }
+
+    private func apply() {
+      window?.overrideUserInterfaceStyle = look.style
+      window?.traitOverrides.palette = look.palette
     }
   }
 }

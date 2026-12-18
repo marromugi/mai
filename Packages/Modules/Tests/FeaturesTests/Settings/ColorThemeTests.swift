@@ -56,8 +56,8 @@ struct ColorThemeTests {
     #expect(root.view.window?.overrideUserInterfaceStyle == style)
   }
 
-  /// Changed while the app is shown, the window turns with each theme, back to the device's own
-  /// appearance included.
+  /// Changed while the app is shown, the window turns with each theme and takes its palette, back
+  /// to the device's own appearance and iOS's colors included.
   @MainActor
   @Test func theWindowFollowsAChangedTheme() async throws {
     let suite = "ColorThemeTests.changed"
@@ -75,11 +75,12 @@ struct ColorThemeTests {
 
     for (theme, style) in [
       (ColorTheme.dark, UIUserInterfaceStyle.dark), (.system, .unspecified), (.light, .light),
-      (.dark, .dark), (.system, .unspecified),
+      (.tokyoNight, .dark), (.paperLantern, .light), (.dark, .dark), (.system, .unspecified),
     ] {
       store.set(theme.rawValue, forKey: ColorTheme.key)
       try await page.settle { window.overrideUserInterfaceStyle == style }
       #expect(window.overrideUserInterfaceStyle == style, "\(theme)")
+      #expect(window.traitCollection.palette == theme.palette, "\(theme)")
     }
   }
 }

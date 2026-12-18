@@ -4,7 +4,6 @@ import SwiftUI
 /// of its colors; the chosen one is checked, and tapping another shows the app in it at once.
 struct ColorThemeView: View {
   @Binding var theme: ColorTheme
-  @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
     PaletteList {
@@ -15,6 +14,23 @@ struct ColorThemeView: View {
     .navigationTitle("カラーテーマ")
   }
 
+  /// `theme`'s colors at a glance; the theme that follows the device shows light and dark, half
+  /// each.
+  @ViewBuilder
+  private func sample(of theme: ColorTheme) -> some View {
+    if let colorScheme = theme.colorScheme {
+      ColorThemeSample(palette: theme.palette).environment(\.colorScheme, colorScheme)
+    } else {
+      ColorThemeSample(palette: theme.palette)
+        .environment(\.colorScheme, .light)
+        .overlay {
+          ColorThemeSample(palette: theme.palette)
+            .environment(\.colorScheme, .dark)
+            .mask(alignment: .trailing) { Rectangle().frame(width: ColorThemeSample.width / 2) }
+        }
+    }
+  }
+
   private func section(_ title: LocalizedStringKey, _ themes: [ColorTheme]) -> some View {
     Section(title) {
       ForEach(themes) { choice in
@@ -22,8 +38,7 @@ struct ColorThemeView: View {
           theme = choice
         } label: {
           HStack(spacing: 12) {
-            ColorThemeSample(palette: choice.palette)
-              .environment(\.colorScheme, choice.colorScheme ?? colorScheme)
+            sample(of: choice)
             Text(verbatim: choice.title)
             Spacer()
             if choice == theme {
@@ -53,16 +68,18 @@ private struct ColorThemeSample: View {
         .font(.system(size: 13, weight: .medium))
         .foregroundStyle(Color(uiColor: palette.label))
       Circle()
-        .fill(palette.accent.map(Color.init(uiColor:)) ?? Color.accentColor)
+        .fill(Color(uiColor: palette.accent ?? .systemBlue))
         .frame(width: 7, height: 7)
     }
-    .frame(width: 48, height: 32)
+    .frame(width: Self.width, height: 32)
     .background(Color(uiColor: palette.background), in: .rect(cornerRadius: 8))
     .overlay {
       RoundedRectangle(cornerRadius: 8).strokeBorder(Color(uiColor: palette.surface), lineWidth: 2)
     }
     .accessibilityHidden(true)
   }
+
+  static let width: CGFloat = 48
 }
 
 #Preview {

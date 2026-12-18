@@ -163,7 +163,7 @@ struct FontPicker: View {
         } label: {
           VStack(alignment: .leading, spacing: 2) {
             FamilyTitle(family: family, available: fonts.state(of: family) == .available)
-              .foregroundStyle(Color.primary)
+              .foregroundStyle(Color.palette(\.label))
             Text(detail(family))
               .font(.footnote)
               .foregroundStyle(.secondary)
