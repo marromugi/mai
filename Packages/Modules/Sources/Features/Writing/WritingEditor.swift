@@ -689,11 +689,27 @@ final class WritingPageController: UIViewController {
   /// The heights `top` and `bottom` take across `width`, once measured.
   private var measured: (width: CGFloat, top: CGFloat, bottom: CGFloat)?
   private var cutOff: CGFloat?
-  /// The text view's height at its last layout.
+  /// The height the text view showed clear of its insets at its last layout.
   private var height: CGFloat = 0
+  /// Where the keyboard is going, in the screen's coordinates.
+  private var keyboardEnd: CGRect?
+  /// How far up the keyboard covers the page from the bottom of its safe area. The page runs on
+  /// under the keyboard, so the text is kept clear of it by this much more room below.
+  private var keyboardInset: CGFloat {
+    guard let keyboardEnd, let window = textView.window else { return 0 }
+    // From the frame, not the bounds: the bounds move with the scroll.
+    let page = (textView.superview ?? window).convert(textView.frame, to: window)
+    let keyboard = window.convert(keyboardEnd, from: window.screen.coordinateSpace)
+    return max(0, page.maxY - textView.safeAreaInsets.bottom - keyboard.minY)
+  }
+  /// Set while the page lays out for the keyboard moving, so the caret is scrolled to smoothly.
+  private var keyboardMoving = false
 
   override func loadView() {
     view = textView
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(keyboardWillChangeFrame(_:)),
+      name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
     for host in [top, bottom] {
       // Placed in the page's content, which the page's own insets keep clear of the screen's edges.
       host.safeAreaRegions = []
@@ -721,6 +737,18 @@ final class WritingPageController: UIViewController {
     measured = (width, top.sizeThatFits(in: fit).height, bottom.sizeThatFits(in: fit).height)
   }
 
+  /// Leaves room below the text for where the keyboard is going, scrolling the caret clear of it.
+  @objc private func keyboardWillChangeFrame(_ note: Notification) {
+    guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
+      end != keyboardEnd
+    else { return }
+    keyboardEnd = end
+    keyboardMoving = true
+    textView.setNeedsLayout()
+    textView.layoutIfNeeded()
+    keyboardMoving = false
+  }
+
   override func viewWillLayoutSubviews() {
     super.viewWillLayoutSubviews()
     if measured?.width != textView.bounds.width {
@@ -745,14 +773,20 @@ final class WritingPageController: UIViewController {
     if textView.textContainerInset != inset {
       textView.textContainerInset = inset
     }
-    if textView.contentInset.bottom != bottomMargin {
-      textView.contentInset.bottom = bottomMargin
+    let below = bottomMargin + keyboardInset
+    if textView.contentInset.bottom != below {
+      textView.contentInset.bottom = below
     }
-    if textView.bounds.height < height {
-      // Shorter, as under the keyboard.
-      textView.showTheCaret()
+    // The scroll indicator stops at the keyboard's top too.
+    if textView.verticalScrollIndicatorInsets.bottom != keyboardInset {
+      textView.verticalScrollIndicatorInsets.bottom = keyboardInset
     }
-    height = textView.bounds.height
+    let shownHeight = textView.bounds.inset(by: textView.adjustedContentInset).height
+    if shownHeight < height {
+      // Less of the page shows, as with the keyboard up.
+      textView.showTheCaret(animated: keyboardMoving)
+    }
+    height = shownHeight
     top.view.frame = CGRect(x: 0, y: 0, width: width, height: measured.top)
     bottom.view.frame = CGRect(
       x: 0, y: textView.contentSize.height - measured.bottom, width: width,
@@ -868,8 +902,10 @@ final class PlaceholderTextView: UITextView {
 
   /// Scrolls by as little as keeps the caret's line within what the page shows clear of its
   /// insets, as the fade at its bottom: UIKit keeps it only within the text view's bounds. With a
-  /// selection, the end that moved; when both moved, as on Select All, the page stays.
-  func showTheCaret() {
+  /// selection, the end that moved; when both moved, as on Select All, the page stays. `animated`,
+  /// it scrolls there smoothly, drawing the text on the way: TextKit draws only what is shown at
+  /// the end of a scroll moved in an animation block.
+  func showTheCaret(animated: Bool = false) {
     guard isFirstResponder, !restyling, let range = selectedTextRange else { return }
     let selection = selectedRange
     let before = shownSelection
@@ -895,6 +931,10 @@ final class PlaceholderTextView: UITextView {
         y -= shown.minY - caret.minY
       }
       guard y != contentOffset.y else { return }
+      if animated {
+        setContentOffset(CGPoint(x: contentOffset.x, y: y), animated: true)
+        return
+      }
       contentOffset.y = y
       layoutIfNeeded()
     }
