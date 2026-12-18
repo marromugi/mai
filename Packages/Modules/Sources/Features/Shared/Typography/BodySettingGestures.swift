@@ -28,7 +28,8 @@ private struct BodySettingGestures: ViewModifier {
       .gesture(
         BodyPinchReader(
           setting: $setting, moving: $moving, lineHeight: $lineHeight,
-          settle: reduceMotion ? nil : Self.settle))
+          settle: reduceMotion ? nil : Self.settle)
+      )
       .gesture(BodyDragReader(setting: $setting, moving: $moving))
   }
 
