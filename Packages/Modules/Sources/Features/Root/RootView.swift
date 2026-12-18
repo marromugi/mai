@@ -184,6 +184,7 @@ struct OpenWriting: View {
         library.dropIfUntouched(id)
         Task { await library.saveNow() }
       }
+      .edgeSwipeBack()
     }
   }
 }
