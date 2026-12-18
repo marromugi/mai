@@ -75,6 +75,7 @@ public struct RootView: View {
         }
       }
       .background(Color.palette(\.background), ignoresSafeAreaEdges: .all)
+      .edgeSwipeBack()
       .navigationDestination(for: Writing.ID.self) { id in
         OpenWriting(
           id: id, library: library, photos: photos,
