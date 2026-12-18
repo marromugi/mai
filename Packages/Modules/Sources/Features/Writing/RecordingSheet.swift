@@ -131,7 +131,7 @@ struct RecordingMeter: View {
         let radius = 1.2 + loud * 1.4
         context.fill(
           Path(ellipseIn: CGRect(origin: pen, size: .zero).insetBy(dx: -radius, dy: -radius)),
-          with: .color(Color(.label)))
+          with: .color(Color.palette(\.label)))
       }
       .frame(height: 150)
       .accessibilityHidden(true)

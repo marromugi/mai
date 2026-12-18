@@ -204,7 +204,7 @@ struct PlanList: View {
   let buy: (PlanOffer) -> Void
 
   var body: some View {
-    Form {
+    PaletteForm {
       Section {
       } footer: {
         Text("プランに入ると、文書を暗号化して、ほかの端末とそろえます。入らなくても、文書はこの端末の中で今までどおり書けます。")

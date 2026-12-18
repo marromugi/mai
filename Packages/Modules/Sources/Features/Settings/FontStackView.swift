@@ -9,7 +9,7 @@ struct FontStackView: View {
   @State private var adding = false
 
   var body: some View {
-    List {
+    PaletteList {
       Section("見本") {
         Text(body: Self.sample)
           .textStyle(.body)
@@ -132,7 +132,7 @@ struct FontPicker: View {
 
   var body: some View {
     NavigationStack {
-      List {
+      PaletteList {
         section("欧文", fonts.families.filter { !$0.hasJapanese })
         section("和文", fonts.families.filter { $0.hasJapanese && $0 != .notoSansJP })
       }
@@ -183,15 +183,18 @@ struct FontPicker: View {
 /// Each family's license, as it ships with the family's files.
 private struct FontLicensesView: View {
   var body: some View {
-    List(FontFamily.known) { family in
-      NavigationLink(family.title) {
-        ScrollView {
-          Text(verbatim: family.license)
-            .font(.footnote.monospaced())
-            .padding()
-            .frame(maxWidth: .infinity, alignment: .leading)
+    PaletteList {
+      ForEach(FontFamily.known) { family in
+        NavigationLink(family.title) {
+          ScrollView {
+            Text(verbatim: family.license)
+              .font(.footnote.monospaced())
+              .padding()
+              .frame(maxWidth: .infinity, alignment: .leading)
+          }
+          .background(Color.palette(\.background))
+          .navigationTitle(family.title)
         }
-        .navigationTitle(family.title)
       }
     }
     .navigationTitle("ライセンス")

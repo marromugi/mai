@@ -62,7 +62,7 @@ struct SettingsForm: View {
   @Environment(\.writingSync) private var sync
 
   var body: some View {
-    Form {
+    PaletteForm {
       Section {
         NavigationLink {
           FontStackView(stack: $fontStack, fonts: fonts)

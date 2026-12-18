@@ -7,7 +7,7 @@ import UIKit
 /// stays where it is. `bottomMargin` is left below `bottom` at the page's end, and the caret is
 /// kept above it. `titleCutOff` hears how much of the title has scrolled above the page's top, from
 /// 0 to 1. The first line is the title, set as `textStyle(.heading)` sets it, with 「タイトル」 in
-/// the tertiary colour while it is empty; the lines after it are the body, set as `Text(body:)`
+/// the palette's placeholder colour while it is empty; the lines after it are the body, set as `Text(body:)`
 /// sets it, `scale.space(.m)` below the title, as the page set them apart. Whatever the edit — a
 /// line deleted, a line break typed or taken out — the first line is the title. `changed` hears the
 /// title, body, links and recordings after each edit, except while text is being composed (marked) by an input
@@ -159,7 +159,7 @@ struct WritingTextView: UIViewControllerRepresentable {
     let view = page.textView
     view.textContainer.lineFragmentPadding = 0
     // The text's own colour, as `TypeScale.attributes` sets it.
-    view.tintColor = .label
+    view.tintColor = .palette(\.label)
     view.backgroundColor = .clear
     view.keyboardDismissMode = .interactive
     // A page of any length keeps clear of the screen's edges and bounces, as a short one too.
@@ -226,7 +226,7 @@ struct WritingTextView: UIViewControllerRepresentable {
     }
     view.attributedText = styled
     var placeholderAttributes = lines.title(spacing: 0)
-    placeholderAttributes[.foregroundColor] = UIColor.tertiaryLabel
+    placeholderAttributes[.foregroundColor] = UIColor.palette(\.placeholder)
     view.placeholder.attributedText = NSAttributedString(
       string: "タイトル", attributes: placeholderAttributes)
     view.showPlaceholderIfUntitled()
@@ -1094,7 +1094,7 @@ extension TypeScale {
     paragraph.lineBreakStrategy = .standard
     var attributes: [NSAttributedString.Key: Any] = [
       .font: font(role, in: families),
-      .foregroundColor: UIColor.label,
+      .foregroundColor: UIColor.palette(\.label),
       .paragraphStyle: paragraph,
       .tracking: tracking(role),
     ]

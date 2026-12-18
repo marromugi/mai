@@ -152,11 +152,11 @@ nonisolated extension [Float] {
 }
 
 extension GraphicsContext {
-  /// Draws `strokes` in the label colour.
+  /// Draws `strokes` in the palette's label colour.
   func draw(_ strokes: [VoiceLetter.Stroke], opacity: Double = 1) {
     for stroke in strokes {
       self.stroke(
-        stroke.path, with: .color(Color(.label).opacity(opacity)),
+        stroke.path, with: .color(Color.palette(\.label).opacity(opacity)),
         style: StrokeStyle(lineWidth: stroke.width, lineCap: .round, lineJoin: .round))
     }
   }
