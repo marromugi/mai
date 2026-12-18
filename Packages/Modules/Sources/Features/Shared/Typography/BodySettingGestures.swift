@@ -5,7 +5,8 @@ internal import Typesetting
 extension View {
   /// Steps `setting` by the typesetting gestures over this view, with a light haptic on each
   /// step: a vertical pinch moves the line height, a horizontal pinch the tracking, and a
-  /// one-finger drag up or down the base. `moving` holds the value a gesture moves while it is on.
+  /// one-finger drag up or down the base. `moving` holds the value moved by the gesture that
+  /// began last, until that gesture ends.
   func bodySettingGestures(
     _ setting: Binding<BodySetting>, moving: Binding<BodyAdjustment?> = .constant(nil)
   ) -> some View {
@@ -63,7 +64,7 @@ private struct BodyPinchReader: UIGestureRecognizerRepresentable {
     case .began:
       let pinch = recognizer.touchDown.flatMap { BodyPinch($0.0, $0.1, from: setting) }
       run.begin(pinch, in: recognizer.view)
-      moving = pinch?.adjustment.adjustment
+      if let pinch { moving = pinch.adjustment.adjustment }
       follow(recognizer, run)
     case .changed:
       follow(recognizer, run)
@@ -150,7 +151,7 @@ private struct BodyDragReader: UIGestureRecognizerRepresentable {
     case .began:
       let drag = recognizer.translation.flatMap { BodyDrag(translation: $0, from: setting) }
       run.begin(drag, in: recognizer.view)
-      moving = drag?.adjustment.adjustment
+      if drag != nil { moving = .base }
       follow(recognizer, run)
     case .changed:
       follow(recognizer, run)
