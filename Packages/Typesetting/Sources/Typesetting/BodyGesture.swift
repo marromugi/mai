@@ -112,16 +112,35 @@ public struct SteppedAdjustment: Equatable, Sendable {
   public private(set) var setting: BodySetting
   /// The movement at which `setting` was reached.
   private var anchor: CGFloat = 0
+  /// The last movement.
+  private var movement: CGFloat = 0
 
   public init(_ adjustment: BodyAdjustment, from setting: BodySetting) {
     self.adjustment = adjustment
     self.setting = setting
   }
 
+  /// The value between steps that the movement reaches: `setting`'s, and the part of a step
+  /// moved since it was reached, inside the range.
+  public var continuous: CGFloat {
+    let range = adjustment.range
+    let part = (movement - anchor) / adjustment.pointsPerStep * CGFloat(adjustment.step)
+    return min(
+      max(CGFloat(setting[adjustment]) + part, CGFloat(range.lowerBound)),
+      CGFloat(range.upperBound))
+  }
+
+  /// `setting` with the step nearest `continuous`.
+  public var nearest: BodySetting {
+    let step = CGFloat(adjustment.step)
+    return setting.moving(adjustment, to: Int((continuous / step).rounded() * step))
+  }
+
   /// `movement` is in points from where the gesture started; a positive one raises the value.
   /// A movement that is not finite is no movement.
   public mutating func move(to movement: CGFloat) {
     guard movement.isFinite else { return }
+    self.movement = movement
     // A count past the range's own steps reaches its end either way, so it is cut there before
     // it can overflow `Int`.
     let span = CGFloat(adjustment.steps)

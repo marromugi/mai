@@ -6,13 +6,35 @@ extension View {
   /// Steps `setting` by the typesetting gestures over this view, with a light haptic on each
   /// step: a vertical pinch moves the line height, a horizontal pinch the tracking, and a
   /// one-finger drag up or down the base. `moving` holds the value moved by the gesture that
-  /// began last, until that gesture ends.
+  /// began last, until that gesture ends. While a vertical pinch is on, `lineHeight` holds the
+  /// line height between steps that the fingers reach; on release `setting` takes the nearest
+  /// step, `lineHeight` eases onto it, and then holds nil.
   func bodySettingGestures(
-    _ setting: Binding<BodySetting>, moving: Binding<BodyAdjustment?> = .constant(nil)
+    _ setting: Binding<BodySetting>, moving: Binding<BodyAdjustment?> = .constant(nil),
+    lineHeight: Binding<CGFloat?> = .constant(nil)
   ) -> some View {
-    gesture(BodyPinchReader(setting: setting, moving: moving))
-      .gesture(BodyDragReader(setting: setting, moving: moving))
+    modifier(BodySettingGestures(setting: setting, moving: moving, lineHeight: lineHeight))
   }
+}
+
+private struct BodySettingGestures: ViewModifier {
+  @Binding var setting: BodySetting
+  @Binding var moving: BodyAdjustment?
+  @Binding var lineHeight: CGFloat?
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+  func body(content: Content) -> some View {
+    content
+      .gesture(
+        BodyPinchReader(
+          setting: $setting, moving: $moving, lineHeight: $lineHeight,
+          settle: reduceMotion ? nil : Self.settle)
+      )
+      .gesture(BodyDragReader(setting: $setting, moving: $moving))
+  }
+
+  /// An ease-out cubic.
+  private static let settle = Animation.timingCurve(0.33, 1, 0.68, 1, duration: 0.2)
 }
 
 /// One recognizer's gesture in progress, and the haptic it gives on each step.
@@ -49,6 +71,9 @@ private final class GestureRun<Gesture> {
 private struct BodyPinchReader: UIGestureRecognizerRepresentable {
   @Binding var setting: BodySetting
   @Binding var moving: BodyAdjustment?
+  @Binding var lineHeight: CGFloat?
+  /// How the line height eases onto its step on release; nil puts it there at once.
+  let settle: Animation?
 
   func makeCoordinator(converter: CoordinateSpaceConverter) -> GestureRun<BodyPinch> {
     GestureRun()
@@ -74,8 +99,23 @@ private struct BodyPinchReader: UIGestureRecognizerRepresentable {
   }
 
   private func end(_ run: GestureRun<BodyPinch>) {
-    if let pinch = run.gesture, moving == pinch.adjustment.adjustment { moving = nil }
+    if let pinch = run.gesture {
+      if moving == pinch.adjustment.adjustment { moving = nil }
+      if pinch.axis == .vertical { settle(pinch.adjustment) }
+    }
     run.end()
+  }
+
+  private func settle(_ adjustment: SteppedAdjustment) {
+    let nearest = adjustment.nearest
+    setting = setting.taking(.lineHeight, from: nearest)
+    let target = CGFloat(nearest.lineHeight)
+    withAnimation(settle) {
+      lineHeight = target
+    } completion: {
+      // Left to a pinch begun on the way.
+      if lineHeight == target { lineHeight = nil }
+    }
   }
 
   private func follow(_ recognizer: TouchDownPinchRecognizer, _ run: GestureRun<BodyPinch>) {
@@ -87,6 +127,7 @@ private struct BodyPinchReader: UIGestureRecognizerRepresentable {
     }
     pinch.move(first, second)
     run.gesture = pinch
+    if pinch.axis == .vertical { lineHeight = pinch.adjustment.continuous }
     run.step($setting, to: pinch.adjustment, at: recognizer.location(in: recognizer.view))
   }
 }

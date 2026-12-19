@@ -27,6 +27,16 @@ struct TypeScaleTests {
     #expect(TypeScale.standard.lineHeight(role) == expected)
   }
 
+  @Test func aBodyLineHeightBetweenStepsSetsOnlyTheBody() {
+    guard let large = BodySetting(base: 20, lineHeight: 28, tracking: 0) else {
+      preconditionFailure("The test's body setting is out of range.")
+    }
+    let between = TypeScale(factor: 1, body: large, bodyLineHeight: 29.5)
+    #expect(between.lineHeight(.body) == 29.5 * 20 / 16)
+    #expect(between.lineHeight(.heading) == TypeScale(factor: 1, body: large).lineHeight(.heading))
+    #expect(TypeScale(factor: 1, body: large).bodyLineHeight == 28)
+  }
+
   @Test func spacing() {
     #expect(Spacing.allCases.map(TypeScale.standard.space) == [8, 16, 24, 40, 64, 104])
   }
