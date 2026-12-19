@@ -115,6 +115,13 @@ final class EditorHandle {
   fileprivate weak var view: PlaceholderTextView?
   fileprivate weak var coordinator: WritingTextView.Coordinator?
 
+  /// Where the line that setting the text again keeps in place starts, from the page's top
+  /// leading corner, as `PlaceholderTextView.keptLineStart(keepingTop:)` says. Nil before the
+  /// page is on screen.
+  func keptLineStart(keepingTop unscaled: CGFloat) -> CGPoint? {
+    view?.keptLineStart(keepingTop: unscaled)
+  }
+
   /// Where the caret is in the text, or the selection's end, in UTF-16 offsets; nil while there is
   /// neither.
   var caret: Int? {
@@ -974,10 +981,20 @@ final class PlaceholderTextView: UITextView {
     kept = readingPosition()
   }
 
+  /// Where the line that `keepTheReadingPosition` keeps in place starts, from the view's top
+  /// leading corner: the reader's line, or, while the page's top shows and stays as the text is
+  /// set again, the foot of the `unscaled` points at the top of the text's content that keep
+  /// their height at every size, below which everything is set larger or smaller.
+  func keptLineStart(keepingTop unscaled: CGFloat) -> CGPoint {
+    CGPoint(
+      x: textContainerInset.left,
+      y: readingPosition()?.lineTop ?? unscaled - contentOffset.y)
+  }
+
   /// Where the reader is: the character at the top of what the page shows clear of its insets and
   /// `coveredTop`, or the one last put back while it still holds, and how far below the page's
   /// offset its line's top is. Nil while the page's top shows, which stays at the top as the text
-  /// is set again.
+  /// is set again, the back mark on it unmoved.
   private func readingPosition() -> ReadingPosition? {
     let shownTop = contentOffset.y + adjustedContentInset.top
     guard shownTop >= 1 else { return nil }

@@ -36,7 +36,8 @@ struct WritingView: View {
 /// off the top, the header fades in to stand in for it. While the keyboard is up, the header slides
 /// up and the bottom row down under the keyboard, both fading, and a button over the page's bottom trailing corner closes it. In the mode the page stops scrolling and lifts off the desk
 /// above the typesetting bar, the typesetting gestures over it step `setting`, and a tap or the
-/// bar's check leaves the mode. The bottom row's camera sets `takingPhoto`, which covers the
+/// bar's check leaves the mode. A drag on the size draws the page larger or smaller, and sets the
+/// size once on release, the page faded out while its lines break anew. The bottom row's camera sets `takingPhoto`, which covers the
 /// page with `camera`'s screen until it takes a photo or is cancelled. Its microphone opens the
 /// recording sheet, and the recording kept goes into the body where the caret was, or at its end. A tap on a mention of one of
 /// `others` in the body calls `open` with it. When `startsTyping`, it opens with the caret in the
@@ -66,9 +67,14 @@ struct WritingScreen: View {
   @State private var moving: BodyAdjustment?
   /// The body's line height between steps, while a pinch moves it and it eases onto a step.
   @State private var drawnLineHeight: CGFloat?
+  /// The drag on the base, from when it starts until its size is set.
+  @State private var sizing: BodyDrag?
+  /// Whether the page is faded out, while a drag's size is set.
+  @State private var pageFaded = false
   @Environment(\.dismiss) private var dismiss
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.recordings) private var recordings
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
     GeometryReader { proxy in
@@ -77,8 +83,13 @@ struct WritingScreen: View {
         width: proxy.size.width, scrolls: !typesetting, editor: editor,
         back: { dismiss() }, backTakesTaps: !keyboardShown, titleCutOff: { titleCutOff = $0 }
       )
+      // Drawn at the drag's size from the page's own top, under the status bar, keeping in place
+      // the line that setting the size keeps, and the lines' starts.
+      .scaleEffect(sizing?.scale ?? 1, anchor: .topLeading)
+      .offset(sizing.map(shift(drawing:)) ?? .zero)
       // Scrolls under the status bar and the glass at the bottom, as the page's insets let it.
       .ignoresSafeArea(.container, edges: .vertical)
+      .opacity(pageFaded ? 0 : 1)
       .environment(\.openURL, .opening(found?.mentions ?? [], with: open))
       .task(id: MentionSource(body: writing.body, others: others)) {
         if found != nil {
@@ -128,7 +139,10 @@ struct WritingScreen: View {
         if typesetting {
           Color.clear
             .contentShape(.rect)
-            .bodySettingGestures($setting, moving: $moving, lineHeight: $drawnLineHeight)
+            .bodySettingGestures(
+              $setting, moving: $moving, lineHeight: $drawnLineHeight, sizing: $sizing,
+              resize: resize
+            )
             .onTapGesture(perform: leaveTypesetting)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel("組版の調整を終える")
@@ -153,7 +167,9 @@ struct WritingScreen: View {
             closeKeyboard()
             withAnimation(reduceMotion ? nil : Self.enterMode) { typesetting = true }
           },
-          typesetting: typesetting, moving: moving, leaveTypesetting: leaveTypesetting)
+          typesetting: typesetting, moving: moving,
+          drawnSize: sizing.map { drawnSize($0, width: proxy.size.width) },
+          leaveTypesetting: leaveTypesetting)
         Group {
           if typesetting || !keyboardShown {
             row
@@ -232,11 +248,49 @@ struct WritingScreen: View {
     }
   }
 
+  /// What the bar's size cell reads while `drag` draws the page: the size it sets on release, and
+  /// the characters a line across `width` holds at it.
+  private func drawnSize(_ drag: BodyDrag, width: CGFloat) -> String {
+    setting.shownSize(drawnBy: drag, across: width, at: dynamicTypeSize)
+  }
+
+  /// How far the page drawn at `drag`'s scale from its top leading corner moves so the start of
+  /// the line that setting the size keeps stays where it is.
+  private func shift(drawing drag: BodyDrag) -> CGSize {
+    let kept = editor.keptLineStart(keepingTop: WritingPage.unscaledTop) ?? .zero
+    return CGSize(width: drag.shift(keeping: kept.x), height: drag.shift(keeping: kept.y))
+  }
+
+  /// Sets `nearest`'s base, with the page faded out while its lines break anew. A drag that ends
+  /// on the base it started at changes nothing.
+  private func resize(_ nearest: BodySetting) {
+    guard nearest.base != setting.base else {
+      sizing = nil
+      return
+    }
+    let set = {
+      setting = setting.taking(.base, from: nearest)
+      sizing = nil
+    }
+    guard !reduceMotion else {
+      set()
+      return
+    }
+    withAnimation(Self.fadeOut) {
+      pageFaded = true
+    } completion: {
+      set()
+      withAnimation(Self.fadeIn) { pageFaded = false }
+    }
+  }
+
   private func leaveTypesetting() {
     withAnimation(reduceMotion ? nil : Self.leaveMode) {
       typesetting = false
       moving = nil
     }
+    // A drag still on as the mode closes may never end.
+    sizing = nil
   }
 
   private func closeKeyboard() {
@@ -255,6 +309,8 @@ struct WritingScreen: View {
   /// Into the typesetting mode with a little bounce, out of it quick and still.
   private static let enterMode = Animation.bouncy(duration: 0.5, extraBounce: 0.1)
   private static let leaveMode = Animation.smooth(duration: 0.35)
+  private static let fadeOut = Animation.easeIn(duration: 0.08)
+  private static let fadeIn = Animation.easeOut(duration: 0.18)
 }
 
 /// A round glass button that closes the keyboard, over where the typesetting button is.
@@ -298,7 +354,8 @@ private struct KeyboardFade: View {
 /// button on a glass circle at the trailing one, floating over the page above a bottom safe area
 /// `safeArea` high. The camera and the microphone are dimmed where there is none. While
 /// `typesetting`, the typesetting button's glass grows into the typesetting bar, with `moving`
-/// filled in, and the camera and microphone's glass goes; the row keeps its height, and the bar
+/// filled in and its size cell reading `drawnSize` while there is one, and the camera and
+/// microphone's glass goes; the row keeps its height, and the bar
 /// runs up past its top.
 struct BottomRow: View {
   let width: CGFloat
@@ -310,6 +367,7 @@ struct BottomRow: View {
   let adjustTypesetting: () -> Void
   var typesetting = false
   var moving: BodyAdjustment?
+  var drawnSize: String?
   var leaveTypesetting: () -> Void = {}
   @EnvironmentTypeScale private var scale
   @Namespace private var glass
@@ -323,7 +381,7 @@ struct BottomRow: View {
             .hidden()
             .frame(maxWidth: .infinity)
             .overlay(alignment: .bottom) {
-              TypesettingControls(moving: moving, close: leaveTypesetting)
+              TypesettingControls(moving: moving, drawnSize: drawnSize, close: leaveTypesetting)
                 .glassEffect(.regular, in: .capsule)
                 .glassEffectID(GlassID.typesetting, in: glass)
             }
@@ -385,6 +443,10 @@ private struct GlassIconButton: View {
 /// hears how much of the title has scrolled above the page's top, from 0 to 1. The back mark takes
 /// no taps and is hidden from VoiceOver unless `backTakesTaps`.
 struct WritingPage: View {
+  /// How much of the page's top keeps its height at every size: the back mark's side. The space
+  /// below it grows with the size.
+  static let unscaledTop = TextButtonStyle.minimumSide
+
   let writing: Writing
   var found: FoundMentions?
   var edit: (_ change: (inout Writing) -> Void) -> Void = { _ in }
@@ -413,7 +475,7 @@ struct WritingPage: View {
         $0.recordings = text.recordings
       }
     } top: {
-      let side = TextButtonStyle.minimumSide
+      let side = Self.unscaledTop
       Button(action: back) {
         Image(systemName: "chevron.left")
           .font(.title3.weight(.medium))

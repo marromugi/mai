@@ -3,10 +3,11 @@ internal import Typesetting
 
 /// The typesetting bar's content, on the glass the typesetting button grows into: the size, the
 /// line height and the tracking of the environment's body setting, the line height as it is drawn,
-/// and the one `moving` names filled in; a menu that opens the gestures sheet; and a filled check
+/// the size as `drawnSize` reads while there is one, and the one `moving` names filled in; a menu that opens the gestures sheet; and a filled check
 /// that calls `close`.
 struct TypesettingControls: View {
   let moving: BodyAdjustment?
+  var drawnSize: String?
   let close: () -> Void
   @State private var showingGestures = false
   @Environment(\.bodySetting) private var setting
@@ -15,7 +16,9 @@ struct TypesettingControls: View {
 
   var body: some View {
     HStack(spacing: 4) {
-      ValueCell(label: "サイズ", value: setting.shown(.base), filled: moving == .base)
+      ValueCell(
+        label: "サイズ", value: drawnSize ?? setting.shown(.base), filled: moving == .base,
+        whole: drawnSize != nil)
       ValueCell(
         label: "行送り", value: setting.shown(.lineHeight, drawnLineHeight: drawnLineHeight),
         filled: moving == .lineHeight)
@@ -50,11 +53,14 @@ struct TypesettingControls: View {
   private static let side: CGFloat = 48
 }
 
-/// One value of the bar: its name small over it. Filled, it lies larger on a dark capsule.
+/// One value of the bar: its name small over it. Filled, it lies larger on a dark capsule. `whole`,
+/// it takes its value's whole width where the other cells leave room for it, clear of the
+/// capsule's round ends, and they share what is left.
 private struct ValueCell: View {
   let label: LocalizedStringKey
   let value: String
   let filled: Bool
+  var whole = false
 
   var body: some View {
     VStack(spacing: 1) {
@@ -68,10 +74,13 @@ private struct ValueCell: View {
     .lineLimit(1)
     .minimumScaleFactor(0.6)
     .foregroundStyle(filled ? Color.palette(\.background) : Color.palette(\.label))
-    .frame(maxWidth: .infinity, minHeight: 48)
+    // Room for the capsule's round ends.
+    .padding(.horizontal, whole ? 8 : 0)
+    .frame(maxWidth: whole ? nil : .infinity, minHeight: 48)
     .background {
       Capsule().fill(Color.palette(\.label)).opacity(filled ? 1 : 0)
     }
+    .layoutPriority(whole ? 1 : 0)
     .accessibilityElement(children: .combine)
   }
 }

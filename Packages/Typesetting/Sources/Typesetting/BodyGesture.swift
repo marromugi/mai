@@ -182,19 +182,31 @@ public struct BodyPinch: Equatable, Sendable {
   }
 }
 
-/// A one-finger drag up or down that moves the base. Dragging up raises it.
+/// A one-finger drag up or down that moves the base. Dragging up raises it. The page stays set at
+/// `start` while the drag is on, and is drawn `scale` times as large to show the base between steps
+/// that the finger reaches.
 public struct BodyDrag: Equatable, Sendable {
+  public let start: BodySetting
   public private(set) var adjustment: SteppedAdjustment
 
   /// `translation` is how far the finger has moved since it touched down, when the drag is
   /// recognized. Nil when that movement is not vertical.
   public init?(translation: CGPoint, from setting: BodySetting) {
     guard GestureAxis(from: .zero, to: translation) == .vertical else { return nil }
+    start = setting
     adjustment = SteppedAdjustment(.base, from: setting)
     move(translation: translation)
   }
 
   public var setting: BodySetting { adjustment.setting }
+
+  /// Every length is in proportion to the base, so the page set at `start` drawn this many times
+  /// as large shows the base the finger reaches.
+  public var scale: CGFloat { adjustment.continuous / CGFloat(start.base) }
+
+  /// How far to move the page drawn at `scale` from its top leading corner, along one axis, so a
+  /// point `length` from that corner along it stays where it is.
+  public func shift(keeping length: CGFloat) -> CGFloat { length * (1 - scale) }
 
   public mutating func move(translation: CGPoint) {
     adjustment.move(to: -translation.y)

@@ -298,6 +298,40 @@ struct BodyGestureTests {
     #expect(drag.setting == standard.moving(.base, by: -3))
   }
 
+  @Test func aDragDrawsThePageAtTheBaseBetweenStepsOverTheBaseItStartedAt() throws {
+    var drag = try #require(BodyDrag(translation: CGPoint(x: 0, y: -10), from: standard))
+    #expect(drag.scale == 16.5 / 16)
+    drag.move(translation: CGPoint(x: 0, y: -70))
+    #expect(drag.scale == 19.5 / 16)
+    #expect(drag.start == standard)
+    #expect(drag.adjustment.nearest.base == 20)
+  }
+
+  @Test func aDragDrawsThePageOverTheBaseItStartedAtWhateverItIs() throws {
+    let large = try #require(BodySetting(base: 20, lineHeight: 28, tracking: 0))
+    var drag = try #require(BodyDrag(translation: CGPoint(x: 0, y: 10), from: large))
+    #expect(drag.start == large)
+    #expect(drag.scale == 19.5 / 20)
+    drag.move(translation: CGPoint(x: 0, y: 50))
+    #expect(drag.scale == 17.5 / 20)
+  }
+
+  @Test func aDragDrawsThePageNoFurtherThanTheEndsOfTheBases() throws {
+    var drag = try #require(BodyDrag(translation: CGPoint(x: 0, y: -10), from: standard))
+    drag.move(translation: CGPoint(x: 0, y: -10_000))
+    #expect(drag.scale == CGFloat(BodySetting.bases.upperBound) / 16)
+    drag.move(translation: CGPoint(x: 0, y: 10_000))
+    #expect(drag.scale == CGFloat(BodySetting.bases.lowerBound) / 16)
+  }
+
+  @Test func theShiftKeepsTheLineWhereItWas() throws {
+    var drag = try #require(BodyDrag(translation: CGPoint(x: 0, y: -10), from: standard))
+    drag.move(translation: CGPoint(x: 0, y: -80))
+    // Drawn 1.25 times as large from the top, a line 120 down is drawn 150 down.
+    #expect(120 * drag.scale + drag.shift(keeping: 120) == 120)
+    #expect(drag.shift(keeping: 0) == 0)
+  }
+
   @Test(arguments: [CGPoint(x: 20, y: 0), CGPoint(x: -15, y: 15)])
   func aDragThatStartsSidewaysOrDiagonalStartsNothing(_ translation: CGPoint) {
     #expect(BodyDrag(translation: translation, from: standard) == nil)
