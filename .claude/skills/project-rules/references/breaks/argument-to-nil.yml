@@ -1,8 +1,0 @@
-id: argument-to-nil
-language: Swift
-rule:
-  kind: value_argument
-  pattern:
-    context: "f($LABEL: $LABEL)"
-    selector: value_argument
-fix: "$LABEL: nil"
