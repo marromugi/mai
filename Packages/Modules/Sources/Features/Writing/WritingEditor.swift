@@ -8,7 +8,9 @@ import UIKit
 /// kept above it. `titleCutOff` hears how much of the title has scrolled above the page's top, from
 /// 0 to 1. The first line is the title, set as `textStyle(.heading)` sets it, with 「タイトル」 in
 /// the palette's placeholder colour while it is empty; the lines after it are the body, set as `Text(body:)`
-/// sets it, `scale.space(.m)` below the title, as the page set them apart. Whatever the edit — a
+/// sets it, `scale.space(.m)` below the title, as the page set them apart. With a `dayTitle`, it
+/// is shown in place of 「タイトル」, and Return at the start of an empty title types it as the
+/// title before the line break. Whatever the edit — a
 /// line deleted, a line break typed or taken out — the first line is the title. `changed` hears the
 /// title, body, links and recordings after each edit, except while text is being composed (marked) by an input
 /// method: it hears them once composing ends, or when the editor goes away mid-composition.
@@ -28,6 +30,7 @@ struct WritingEditor<Top: View, Bottom: View>: View {
   var bottomMargin: CGFloat = 0
   var titleCutOff: (CGFloat) -> Void = { _ in }
   var handle: EditorHandle?
+  var dayTitle: String?
   let changed: (WritingText) -> Void
   @ViewBuilder let top: Top
   @ViewBuilder let bottom: Bottom
@@ -44,7 +47,7 @@ struct WritingEditor<Top: View, Bottom: View>: View {
     WritingTextView(
       writing: writing, found: found, askTitle: { asking = $0 }, changed: changed,
       open: { openURL($0) }, lines: lines, scrolls: scrolls, bottomMargin: bottomMargin,
-      titleCutOff: titleCutOff, handle: handle, environment: environment,
+      titleCutOff: titleCutOff, handle: handle, dayTitle: dayTitle, environment: environment,
       top: AnyView(top.environment(\.self, environment)),
       bottom: AnyView(bottom.environment(\.self, environment))
     )
@@ -164,6 +167,7 @@ struct WritingTextView: UIViewControllerRepresentable {
   let bottomMargin: CGFloat
   let titleCutOff: (CGFloat) -> Void
   let handle: EditorHandle?
+  let dayTitle: String?
   let environment: EnvironmentValues
   let top: AnyView
   let bottom: AnyView
@@ -214,10 +218,14 @@ struct WritingTextView: UIViewControllerRepresentable {
     }
   }
 
-  /// Sets the text, its links and its recordings again, when they or the type have changed. Set in
+  /// Sets the text, its links and its recordings again, when they, the type, or the day offered
+  /// have changed. Set in
   /// new lines, the line the reader was at stays where it was on the screen.
   private func restyle(_ view: PlaceholderTextView, context: Context) {
-    guard view.lines != lines || view.writing != writing else { return }
+    guard view.lines != lines || view.writing != writing || view.dayTitle != dayTitle else {
+      return
+    }
+    view.dayTitle = dayTitle
     view.restyling = true
     defer { view.restyling = false }
     context.coordinator.found = nil
@@ -245,7 +253,7 @@ struct WritingTextView: UIViewControllerRepresentable {
     var placeholderAttributes = lines.title(spacing: 0)
     placeholderAttributes[.foregroundColor] = UIColor.palette(\.placeholder)
     view.placeholder.attributedText = NSAttributedString(
-      string: "タイトル", attributes: placeholderAttributes)
+      string: dayTitle ?? "タイトル", attributes: placeholderAttributes)
     view.showPlaceholderIfUntitled()
     let length = styled.length
     view.selectedRange = NSRange(
@@ -442,20 +450,22 @@ struct WritingTextView: UIViewControllerRepresentable {
 
     /// An edit that would take a recording into the title is dropped: the title holds none. Text
     /// with another kind of line break goes in with `"\n"` in its place, through the text
-    /// input system, so undo takes it back as typed.
+    /// input system, so undo takes it back as typed. So does the `dayTitle`, before a line break
+    /// typed at the start of an empty title.
     func textView(
       _ view: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String
     ) -> Bool {
       let lineBreaks = text.withLineBreaks
       guard let view = view as? PlaceholderTextView else { return true }
       guard !view.joinsARecordingToTheTitle(range, by: lineBreaks) else { return false }
-      guard lineBreaks != text else { return true }
+      let typed = view.dayTitle(before: lineBreaks, at: range) + lineBreaks
+      guard typed != text else { return true }
       let begin = view.beginningOfDocument
       guard let from = view.position(from: begin, offset: range.location),
         let to = view.position(from: from, offset: range.length),
         let replaced = view.textRange(from: from, to: to)
       else { return false }
-      view.replace(replaced, withText: lineBreaks)
+      view.replace(replaced, withText: typed)
       return false
     }
 
@@ -831,7 +841,7 @@ extension PlaceholderTextView: @preconcurrency NSTextStorageDelegate {
 }
 
 /// A text view that shows `placeholder` over its first line while that line is empty, composed text
-/// included. VoiceOver offers each link and mention in it as an action that hands its address to
+/// included, and offers `dayTitle` as the title while it is. VoiceOver offers each link and mention in it as an action that hands its address to
 /// `open`.
 final class PlaceholderTextView: UITextView {
   var open: (URL) -> Void = { _ in }
@@ -1101,6 +1111,9 @@ final class PlaceholderTextView: UITextView {
 
   private(set) lazy var placeholder: UILabel = {
     let label = UILabel()
+    // One line at any size: a day too long for the line is set smaller, not cut.
+    label.adjustsFontSizeToFitWidth = true
+    label.minimumScaleFactor = 0.25
     addSubview(label)
     return label
   }()
@@ -1172,9 +1185,23 @@ final class PlaceholderTextView: UITextView {
     return (baseline - font.ascender)...(baseline - font.descender)
   }
 
-  /// Shows 「タイトル」 while the first line is empty, composed text included.
+  /// Shows the placeholder while the first line is empty, composed text included.
   func showPlaceholderIfUntitled() {
-    placeholder.isHidden = !(text.isEmpty || text.hasPrefix("\n"))
+    placeholder.isHidden = !isUntitled
+  }
+
+  private var isUntitled: Bool { text.isEmpty || text.hasPrefix("\n") }
+
+  /// The day offered as the title, which the placeholder shows; nil for 「タイトル」.
+  var dayTitle: String?
+
+  /// What goes in before `typed` at `range`: `dayTitle` when `typed` is a line break at the start
+  /// of an empty title with nothing selected, and otherwise nothing.
+  func dayTitle(before typed: String, at range: NSRange) -> String {
+    guard let dayTitle, typed == "\n", range == NSRange(location: 0, length: 0), isUntitled else {
+      return ""
+    }
+    return dayTitle
   }
 }
 
