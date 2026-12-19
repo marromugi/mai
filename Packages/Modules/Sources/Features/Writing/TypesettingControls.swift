@@ -74,7 +74,7 @@ private struct ValueCell: View {
     .lineLimit(1)
     .minimumScaleFactor(0.6)
     .foregroundStyle(filled ? Color.palette(\.background) : Color.palette(\.label))
-    // Clear of the capsule's round ends.
+    // Room for the capsule's round ends.
     .padding(.horizontal, whole ? 8 : 0)
     .frame(maxWidth: whole ? nil : .infinity, minHeight: 48)
     .background {

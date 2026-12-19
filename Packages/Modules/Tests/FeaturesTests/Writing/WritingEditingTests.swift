@@ -1398,20 +1398,31 @@ extension EditorViewTests {
     #expect(abs(try line().minY - before.minY) < 1)
   }
 
-  /// The line a new size keeps in place, which a size drag scales around: the reader's once the
-  /// page has scrolled, and the title's while the page's top shows.
-  @Test func theKeptLineIsTheReadersOrTheTitles() throws {
-    let page = HostedPage(screen(edits: Edits(writing: long)))
+  /// A size drag draws the page scaled around the start of the line a new size keeps: there, the
+  /// line's top lands where setting that size puts it, the reader's line once the page has
+  /// scrolled and the title while the page's top shows.
+  @Test(arguments: [0, 1_500] as [CGFloat])
+  func aDrawnSizeLandsTheKeptLineWhereSettingItDoes(_ offset: CGFloat) throws {
+    let edits = Edits(writing: long)
+    let page = HostedPage(screen(edits: edits))
     let editor = try #require(editorView(in: page))
     let scroll: UIScrollView = editor
-    let lineTop = { (location: Int) in
-      try rect(of: NSRange(location: location, length: 1), in: editor).minY
-        - scroll.contentOffset.y
-    }
-    #expect(abs(editor.keptLineTop - (try lineTop(0))) < 1)
-    scroll.contentOffset.y = 1_500
+    scroll.contentOffset.y = offset
     page.settle()
-    #expect(abs(editor.keptLineTop - (try lineTop(try readersCharacter(in: editor)))) < 1)
+    let location = offset == 0 ? 0 : try readersCharacter(in: editor)
+    let line = {
+      try rect(of: NSRange(location: location, length: 1), in: editor)
+        .offsetBy(dx: 0, dy: -scroll.contentOffset.y)
+    }
+    let kept = editor.keptLineStart
+    let before = try line()
+    #expect(abs(kept.x - before.minX) < 1)
+    let larger = try #require(BodySetting(base: 20, lineHeight: 28, tracking: 0))
+    page.show(screen(edits: edits, setting: larger))
+    page.settle()
+    let scale: CGFloat = 20.0 / 16
+    let drawn = kept.y + (before.minY - kept.y) * scale
+    #expect(abs(drawn - (try line().minY)) < 1)
   }
 
   /// Through steps of a size drag, the character that was at the top keeps its line at the same

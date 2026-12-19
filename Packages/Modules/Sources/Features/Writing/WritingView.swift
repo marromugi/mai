@@ -86,7 +86,7 @@ struct WritingScreen: View {
       // Drawn at the drag's size from the page's own top, under the status bar, keeping in place
       // the line that setting the size keeps, and the lines' starts.
       .scaleEffect(sizing?.scale ?? 1, anchor: .topLeading)
-      .offset(sizing.map { shift(drawing: $0, width: proxy.size.width) } ?? .zero)
+      .offset(sizing.map(shift(drawing:)) ?? .zero)
       // Scrolls under the status bar and the glass at the bottom, as the page's insets let it.
       .ignoresSafeArea(.container, edges: .vertical)
       .opacity(pageFaded ? 0 : 1)
@@ -255,12 +255,11 @@ struct WritingScreen: View {
       .shownSize(across: width, at: dynamicTypeSize)
   }
 
-  /// How far the page drawn at `drag`'s scale from its top leading corner moves so the kept line
-  /// and the lines' starts, at the margin of a page `width` wide, stay where they are.
-  private func shift(drawing drag: BodyDrag, width: CGFloat) -> CGSize {
-    let margin = TypeScale(dynamicTypeSize, body: setting).typeArea(width: width).margin
-    return CGSize(
-      width: drag.shift(keeping: margin), height: drag.shift(keeping: editor.keptLineTop ?? 0))
+  /// How far the page drawn at `drag`'s scale from its top leading corner moves so the start of
+  /// the line that setting the size keeps stays where it is.
+  private func shift(drawing drag: BodyDrag) -> CGSize {
+    let kept = editor.keptLineStart ?? .zero
+    return CGSize(width: drag.shift(keeping: kept.x), height: drag.shift(keeping: kept.y))
   }
 
   /// Sets `nearest`'s base, with the page faded out while its lines break anew.

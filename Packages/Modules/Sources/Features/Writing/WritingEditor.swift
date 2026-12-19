@@ -115,9 +115,10 @@ final class EditorHandle {
   fileprivate weak var view: PlaceholderTextView?
   fileprivate weak var coordinator: WritingTextView.Coordinator?
 
-  /// How far below the page's top the line is that setting the text again keeps in place: the
-  /// reader's, or the text's top while the page's top shows. Nil before the page is on screen.
-  var keptLineTop: CGFloat? { view?.keptLineTop }
+  /// Where the line that setting the text again keeps in place starts, from the page's top
+  /// leading corner, as `PlaceholderTextView.keptLineStart` says. Nil before the page is on
+  /// screen.
+  var keptLineStart: CGPoint? { view?.keptLineStart }
 
   /// Where the caret is in the text, or the selection's end, in UTF-16 offsets; nil while there is
   /// neither.
@@ -978,16 +979,18 @@ final class PlaceholderTextView: UITextView {
     kept = readingPosition()
   }
 
-  /// How far below the view's top the line is that `keepTheReadingPosition` keeps in place: the
-  /// reader's, or the text's top while the page's top shows.
-  var keptLineTop: CGFloat {
-    readingPosition()?.lineTop ?? textContainerInset.top - contentOffset.y
+  /// Where the line that `keepTheReadingPosition` keeps in place starts, from the view's top
+  /// leading corner: the reader's line, or, while the page's top shows, the top of the text below
+  /// the back mark, which keeps its size as everything below it is set larger or smaller.
+  var keptLineStart: CGPoint {
+    CGPoint(
+      x: textContainerInset.left, y: readingPosition()?.lineTop ?? coveredTop - contentOffset.y)
   }
 
   /// Where the reader is: the character at the top of what the page shows clear of its insets and
   /// `coveredTop`, or the one last put back while it still holds, and how far below the page's
   /// offset its line's top is. Nil while the page's top shows, which stays at the top as the text
-  /// is set again.
+  /// is set again, the back mark on it unmoved.
   private func readingPosition() -> ReadingPosition? {
     let shownTop = contentOffset.y + adjustedContentInset.top
     guard shownTop >= 1 else { return nil }
