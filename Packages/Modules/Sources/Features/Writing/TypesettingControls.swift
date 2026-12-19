@@ -4,10 +4,11 @@ internal import Typesetting
 /// The typesetting bar's content, on the glass the typesetting button grows into: the size, the
 /// line height and the tracking of the environment's body setting, the line height as it is drawn,
 /// the size as `drawnSize` reads while there is one, and the one `moving` names filled in; a menu that opens the gestures sheet; and a filled check
-/// that calls `close`.
+/// that calls `close`. A double tap on a value calls `reset` with it.
 struct TypesettingControls: View {
   let moving: BodyAdjustment?
   var drawnSize: String?
+  var reset: (BodyAdjustment) -> Void = { _ in }
   let close: () -> Void
   @State private var showingGestures = false
   @Environment(\.bodySetting) private var setting
@@ -18,11 +19,15 @@ struct TypesettingControls: View {
     HStack(spacing: 4) {
       ValueCell(
         label: "サイズ", value: drawnSize ?? setting.shown(.base), filled: moving == .base,
-        whole: drawnSize != nil)
+        whole: drawnSize != nil
+      ) { reset(.base) }
       ValueCell(
         label: "行送り", value: setting.shown(.lineHeight, drawnLineHeight: drawnLineHeight),
-        filled: moving == .lineHeight)
-      ValueCell(label: "字間", value: setting.shown(.tracking), filled: moving == .tracking)
+        filled: moving == .lineHeight
+      ) { reset(.lineHeight) }
+      ValueCell(label: "字間", value: setting.shown(.tracking), filled: moving == .tracking) {
+        reset(.tracking)
+      }
       Menu {
         Button("ジェスチャーの説明", systemImage: "hand.draw") { showingGestures = true }
       } label: {
@@ -55,12 +60,13 @@ struct TypesettingControls: View {
 
 /// One value of the bar: its name small over it. Filled, it lies larger on a dark capsule. `whole`,
 /// it takes its value's whole width where the other cells leave room for it, clear of the
-/// capsule's round ends, and they share what is left.
+/// capsule's round ends, and they share what is left. A double tap anywhere on it calls `reset`.
 private struct ValueCell: View {
   let label: LocalizedStringKey
   let value: String
   let filled: Bool
   var whole = false
+  let reset: () -> Void
 
   var body: some View {
     VStack(spacing: 1) {
@@ -68,7 +74,7 @@ private struct ValueCell: View {
         .font(.caption2)
         .opacity(0.7)
       Text(value)
-        .font((filled ? Font.body : Font.subheadline).weight(.bold).monospacedDigit())
+        .font((filled ? Font.subheadline : Font.footnote).weight(.bold).monospacedDigit())
         .contentTransition(.numericText())
     }
     .lineLimit(1)
@@ -81,7 +87,10 @@ private struct ValueCell: View {
       Capsule().fill(Color.palette(\.label)).opacity(filled ? 1 : 0)
     }
     .layoutPriority(whole ? 1 : 0)
+    .contentShape(.rect)
+    .onTapGesture(count: 2, perform: reset)
     .accessibilityElement(children: .combine)
+    .accessibilityAction(named: "既定に戻す", reset)
   }
 }
 

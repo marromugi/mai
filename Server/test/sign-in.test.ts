@@ -11,7 +11,7 @@ import { newSessionToken } from "../src/sessions";
 import { readCompactJws } from "../src/jws";
 import { RefreshTokens } from "../src/refresh-tokens";
 import type { SignIn } from "../src/sign-in";
-import type { Store } from "../src/store";
+import { usedChallengeMargin, type Store } from "../src/store";
 import { photos, products, store } from "./accounts";
 import {
   base64url,
@@ -184,6 +184,14 @@ async function challenge(signIn: SignIn | Promise<SignIn>): Promise<string> {
   expect(answer.status).toBe(201);
   const { challenge: value } = await answer.json<{ challenge: string }>();
   return value;
+}
+
+/**
+ * When to issue a challenge so that a sweep of it as used is before now. `Store.sweep` reaches
+ * every account, and at a time ahead of now it would end the read mode of the tests beside these.
+ */
+function sweptByNow(): number {
+  return Date.now() - 2 * (challengeLifetime + usedChallengeMargin);
 }
 
 /** Apple's ID token for `sub`, made for the challenge `madeFor` as the app asks for it. */
@@ -947,21 +955,22 @@ describe("a challenge", () => {
   it("is kept as used for an hour past its expiry, and then swept", async () => {
     const apple = fakeApple();
     const { sub } = await makeAccount(apple);
-    const fresh = await challenge(apple.signIn);
-    const used = await call(apple.signIn, "/sessions", {
-      challenge: fresh,
-      identityToken: await identityToken(sub, fresh),
-      authorizationCode: codeFor(apple, sub),
-    });
-    expect(used.status).toBe(200);
+    const signIn = await apple.signIn;
+    const issued = sweptByNow();
+    const checked = await signIn.challenges.check(await signIn.challenges.issue(issued), issued);
+    if (checked === undefined) {
+      throw new Error("a challenge just given out passes its check");
+    }
+    const used = await store.signIn(sub, checked, (await newSessionToken()).caller, issued);
+    expect(used.signedIn).toBe(true);
     const kept = async () =>
       (
         await database.execute({
           sql: "SELECT count(*) AS n FROM used_challenges WHERE value = ?",
-          args: [fresh],
+          args: [checked.value],
         })
       ).rows[0]?.["n"];
-    const swept = Number(fresh.split(".")[0]) + 60 * 60 * 1000;
+    const swept = checked.expires + usedChallengeMargin;
 
     await store.sweep(swept - 1);
     expect(await kept()).toBe(1);
@@ -973,7 +982,7 @@ describe("a challenge", () => {
     const apple = fakeApple();
     const { sub } = await makeAccount(apple);
     const signIn = await apple.signIn;
-    const issued = Date.now();
+    const issued = sweptByNow();
     const checked = await signIn.challenges.check(await signIn.challenges.issue(issued), issued);
     if (checked === undefined) {
       throw new Error("a challenge just given out passes its check");
