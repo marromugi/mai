@@ -813,12 +813,13 @@ final class WritingPageController: UIViewController {
 }
 
 extension PlaceholderTextView: @preconcurrency NSTextStorageDelegate {
-  /// Forgets the text as read.
+  /// Forgets the text as read, and the character last put back once the text's offsets shift.
   func textStorage(
     _ storage: NSTextStorage, didProcessEditing edited: NSTextStorage.EditActions,
     range: NSRange, changeInLength delta: Int
   ) {
     read = nil
+    if delta != 0 { putBack = nil }
   }
 }
 
@@ -961,9 +962,9 @@ final class PlaceholderTextView: UITextView {
   var coveredTop: CGFloat = 0
   /// The reading position the next layout puts back.
   private var kept: ReadingPosition?
-  /// The character last put back, and the offset the page was left at. Until the page moves, the
-  /// next change keeps that character: the first character of the line now at the top would move
-  /// the reader back with each change, as a line rarely breaks where it did.
+  /// The character last put back, and the offset the page was left at. Until the page moves or the
+  /// text is edited, the next change keeps that character, not the first of the line now at the
+  /// top (#159).
   private var putBack: (location: Int, offset: CGFloat)?
 
   /// Puts the reading position back at the next layout, as the text is set in new lines: in
@@ -974,10 +975,9 @@ final class PlaceholderTextView: UITextView {
   }
 
   /// Where the reader is: the character at the top of what the page shows clear of its insets and
-  /// `coveredTop`, or
-  /// the one last put back while the page hasn't moved, and how far below the page's offset its
-  /// line's top is. Nil while the page's top shows, which
-  /// stays at the top as the text is set again.
+  /// `coveredTop`, or the one last put back while it still holds, and how far below the page's
+  /// offset its line's top is. Nil while the page's top shows, which stays at the top as the text
+  /// is set again.
   private func readingPosition() -> ReadingPosition? {
     let shownTop = contentOffset.y + adjustedContentInset.top
     guard shownTop >= 1 else { return nil }
