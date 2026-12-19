@@ -237,6 +237,32 @@ struct WritingLibraryTests {
     #expect(store.saves == 0)
   }
 
+  /// The page of a writing started offers the day it opened as the title, and still does once the
+  /// writing is edited; the page of any other writing offers none.
+  @Test(arguments: [true, false])
+  func thePageOfAStartedWritingOffersItsDay(_ started: Bool) throws {
+    let untitled = Writing(title: "", body: "本文", updated: Date(timeIntervalSince1970: 1))
+    let library = WritingLibrary(store: CountingStore([untitled]), rest: .seconds(60))
+    library.load(seedingWhenEmpty: [])
+    let now = Date(timeIntervalSince1970: 1_797_600_000)
+    let id = started ? try #require(library.start(at: now)) : untitled.id
+    let directory = FileManager.default.temporaryDirectory.appending(
+      path: "WritingLibraryTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let page = HostedPage(
+      OpenWriting(
+        id: id, library: library, photos: WritingPhotos(store: PhotoStore(directory: directory)),
+        setting: .constant(.standard), open: { _ in }, edit: { library.edit($0, at: now, $1) },
+        photoTaken: { _ in }, now: now))
+    let editor = try #require(page.textViews.first as? PlaceholderTextView)
+    let shown = started ? now.dayTitle() : "タイトル"
+    #expect(editor.placeholder.text == shown)
+
+    library.edit(id, at: now) { $0.body = "書いた" }
+    page.settle()
+    #expect(editor.placeholder.text == shown)
+  }
+
   /// The store is written off the main actor.
   @Test func savingIsOffTheMainThread() async throws {
     let writing = Writing(title: "朝", body: "本文")

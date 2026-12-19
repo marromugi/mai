@@ -152,7 +152,8 @@ public struct RootView: View {
 }
 
 /// The writing with `id` on its page, with its photos, while `library` holds it. Its own view, so
-/// an edit updates the page and not the list under it.
+/// an edit updates the page and not the list under it. A writing started and not yet edited as the
+/// page opens at `now` is offered that day as its title, for as long as the page is open.
 struct OpenWriting: View {
   let id: Writing.ID
   let library: WritingLibrary
@@ -161,6 +162,23 @@ struct OpenWriting: View {
   let open: (Writing) -> Void
   let edit: (Writing.ID, (inout Writing) -> Void) -> Void
   let photoTaken: (UIImage) -> Void
+  @State private var dayTitle: String?
+
+  init(
+    id: Writing.ID, library: WritingLibrary, photos: WritingPhotos, setting: Binding<BodySetting>,
+    open: @escaping (Writing) -> Void,
+    edit: @escaping (Writing.ID, (inout Writing) -> Void) -> Void,
+    photoTaken: @escaping (UIImage) -> Void, now: Date = .now
+  ) {
+    self.id = id
+    self.library = library
+    self.photos = photos
+    _setting = setting
+    self.open = open
+    self.edit = edit
+    self.photoTaken = photoTaken
+    _dayTitle = State(initialValue: library.isUntouched(id) ? now.dayTitle() : nil)
+  }
 
   var body: some View {
     if case .success(let writings) = library.writings,
@@ -176,7 +194,8 @@ struct OpenWriting: View {
           setting: $setting,
           camera: .device,
           photoTaken: photoTaken,
-          startsTyping: library.isUntouched(id))
+          startsTyping: library.isUntouched(id),
+          dayTitle: dayTitle)
       }
       // The page closing saves what was typed on it, or drops it if it was started and left
       // as it was.
