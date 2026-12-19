@@ -21,9 +21,12 @@ async function freePort(): Promise<number> {
 }
 
 export default defineConfig(async () => {
-  // `test/sqld.ts` starts the tests' libSQL server on this port.
+  // `test/sqld.ts` starts a libSQL server on each port: the database the test files share, and
+  // one that only `test/account-deletion.test.ts` reaches.
   const port = await freePort();
+  const apart = await freePort();
   process.env["MAI_TEST_SQLD_PORT"] = String(port);
+  process.env["MAI_TEST_SQLD_PORT_APART"] = String(apart);
   return {
     // scripts/*.test.mts run on Node (node --test), not in the Workers runtime.
     test: { include: ["test/**/*.test.ts"], globalSetup: ["./test/sqld.ts"] },
@@ -33,6 +36,7 @@ export default defineConfig(async () => {
         miniflare: {
           bindings: {
             TURSO_URL: `http://127.0.0.1:${port}`,
+            TURSO_URL_APART: `http://127.0.0.1:${apart}`,
             TURSO_TOKEN: "",
             CHALLENGE_KEY: randomBytes(32).toString("base64"),
             REFRESH_TOKEN_KEY: randomBytes(32).toString("base64"),

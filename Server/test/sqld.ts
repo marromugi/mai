@@ -5,14 +5,34 @@ import { join } from "node:path";
 import { createClient } from "@libsql/client/web";
 
 /**
- * Starts a libSQL server (`sqld`, the server `turso dev` runs) on an empty database holding
- * `schema.sql` and the tests' plans, for the whole run, and removes it afterwards.
+ * Starts two libSQL servers (`sqld`, the server `turso dev` runs), each on an empty database
+ * holding `schema.sql` and the tests' plans, for the whole run, and removes them afterwards. Every
+ * test file shares the first. The second is `test/account-deletion.test.ts`'s alone: its cron runs
+ * reach every account of their database, and delete the ones other files leave marked for deletion.
  */
 export default async function setup(): Promise<() => Promise<void>> {
-  const port = process.env["MAI_TEST_SQLD_PORT"];
-  if (port === undefined) {
-    throw new Error("vitest.config.ts sets MAI_TEST_SQLD_PORT before the run starts");
+  const ports = ["MAI_TEST_SQLD_PORT", "MAI_TEST_SQLD_PORT_APART"].map((name) => {
+    const port = process.env[name];
+    if (port === undefined) {
+      throw new Error(`vitest.config.ts sets ${name} before the run starts`);
+    }
+    return port;
+  });
+  const started = await Promise.allSettled(ports.map(start));
+  const stop = async (): Promise<void> => {
+    await Promise.all(started.flatMap((one) => (one.status === "fulfilled" ? [one.value()] : [])));
+  };
+  for (const one of started) {
+    if (one.status === "rejected") {
+      await stop();
+      throw one.reason;
+    }
   }
+  return stop;
+}
+
+/** Starts one server on `port`; answers what stops it and removes its database. */
+async function start(port: string): Promise<() => Promise<void>> {
   const directory = await mkdtemp(join(tmpdir(), "mai-sqld-"));
   const sqld = spawn(
     "sqld",
