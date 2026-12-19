@@ -204,9 +204,9 @@ public struct BodyDrag: Equatable, Sendable {
   /// as large shows the base the finger reaches.
   public var scale: CGFloat { adjustment.continuous / CGFloat(start.base) }
 
-  /// How far to move the page drawn at `scale` from its top so the line `lineTop` below its top
-  /// stays where it is.
-  public func shift(keeping lineTop: CGFloat) -> CGFloat { lineTop * (1 - scale) }
+  /// How far to move the page drawn at `scale` from its top leading corner, along one axis, so a
+  /// point `length` from that corner along it stays where it is.
+  public func shift(keeping length: CGFloat) -> CGFloat { length * (1 - scale) }
 
   public mutating func move(translation: CGPoint) {
     adjustment.move(to: -translation.y)
