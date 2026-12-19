@@ -1,0 +1,5 @@
+id: drop-clear-to-nil
+language: Swift
+rule:
+  pattern: self.$V = nil
+fix: ""

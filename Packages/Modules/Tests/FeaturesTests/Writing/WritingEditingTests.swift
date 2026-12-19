@@ -950,7 +950,7 @@ private func paste(_ text: String, into view: UITextView) throws {
 /// reported since.
 @MainActor
 private final class AskedForATitle {
-  let view = PlaceholderTextView(usingTextLayoutManager: true)
+  let view = PlaceholderTextView(frame: .zero)
   private(set) var changes: [WritingText] = []
   private var coordinator: WritingTextView.Coordinator?
   private var asked: TitleRequest?
@@ -1238,6 +1238,18 @@ private func inkPixels(in image: UIImage, within rect: CGRect) throws -> Int {
   }
 }
 
+/// The character the line the reader sees first starts with: below the top of what the page
+/// shows by as much as the header covers once the title scrolls off, as tall as what is above the
+/// title.
+@MainActor
+private func readersCharacter(in editor: PlaceholderTextView) throws -> Int {
+  let shown = editor.bounds.inset(by: editor.adjustedContentInset)
+  let covered = try #require(editor.hosted.first).frame.height
+  let point = CGPoint(x: editor.textContainerInset.left + 1, y: shown.minY + covered + 1)
+  let position = try #require(editor.closestPosition(to: point))
+  return editor.offset(from: editor.beginningOfDocument, to: position)
+}
+
 /// The page's one editor.
 @MainActor
 private func editorView(in page: HostedPage) -> PlaceholderTextView? {
@@ -1252,6 +1264,7 @@ struct EditorViewTests {
     let page = HostedPage(screen(edits: Edits(writing: long)))
     let editor = try #require(editorView(in: page))
     #expect(page.scrollViews.map { $0 as UIScrollView } == [editor])
+    #expect(editor.textLayoutManager != nil)
     #expect(editor.isScrollEnabled)
     #expect(editor.alwaysBounceVertical)
     #expect(editor.keyboardDismissMode == .interactive)
@@ -1363,6 +1376,192 @@ extension EditorViewTests {
     let caret = editor.caretRect(for: editor.selectedTextRange?.end ?? position)
     #expect(scroll.bounds.height < 600)
     #expect(shown().contains(caret))
+  }
+
+  /// Set in a new body setting, the page keeps the line at the top of what it shows where it was on
+  /// the screen, though every line breaks anew.
+  @Test func aNewBodySettingKeepsTheReadersLineInPlace() throws {
+    let edits = Edits(writing: long)
+    let page = HostedPage(screen(edits: edits))
+    let editor = try #require(editorView(in: page))
+    let scroll: UIScrollView = editor
+    scroll.contentOffset.y = 1_500
+    page.settle()
+    let location = try readersCharacter(in: editor)
+    let line = {
+      editor.convert(try rect(of: NSRange(location: location, length: 1), in: editor), to: nil)
+    }
+    let before = try line()
+    let setting = try #require(BodySetting(base: 20, lineHeight: 40, tracking: 50))
+    page.show(screen(edits: edits, setting: setting))
+    page.settle()
+    #expect(abs(try line().minY - before.minY) < 1)
+  }
+
+  /// Through steps of a size drag, the character that was at the top keeps its line at the same
+  /// height, though each step breaks the lines anew.
+  @Test func stepsInARowKeepTheSameCharactersLineInPlace() throws {
+    let edits = Edits(writing: long)
+    let page = HostedPage(screen(edits: edits))
+    let editor = try #require(editorView(in: page))
+    let scroll: UIScrollView = editor
+    let text = editor.text as NSString
+    // A line that starts inside a paragraph: a paragraph's first line starts it at any size.
+    var location = 0
+    for y in stride(from: 1_500.0, to: 3_000, by: 20) {
+      scroll.contentOffset.y = y
+      page.settle()
+      location = try readersCharacter(in: editor)
+      if text.character(at: location - 1) != 0x0A { break }
+    }
+    try #require(text.character(at: location - 1) != 0x0A)
+    let line = {
+      editor.convert(try rect(of: NSRange(location: location, length: 1), in: editor), to: nil)
+    }
+    let before = try line()
+    for base in [17, 18, 19, 20, 21, 22] {
+      let setting = try #require(BodySetting(base: base, lineHeight: 28, tracking: 0))
+      page.show(screen(edits: edits, setting: setting))
+      page.settle()
+    }
+    #expect(abs(try line().minY - before.minY) < 1)
+  }
+
+  /// Scrolled after a change, the next change keeps the line the reader then sees.
+  @Test func aChangeAfterAScrollKeepsTheLineThenShown() throws {
+    let edits = Edits(writing: long)
+    let page = HostedPage(screen(edits: edits))
+    let editor = try #require(editorView(in: page))
+    let scroll: UIScrollView = editor
+    scroll.contentOffset.y = 1_500
+    page.settle()
+    let large = try #require(BodySetting(base: 20, lineHeight: 40, tracking: 50))
+    page.show(screen(edits: edits, setting: large))
+    page.settle()
+    scroll.contentOffset.y += 600
+    page.settle()
+    let location = try readersCharacter(in: editor)
+    let line = {
+      editor.convert(try rect(of: NSRange(location: location, length: 1), in: editor), to: nil)
+    }
+    let before = try line()
+    let small = try #require(BodySetting(base: 12, lineHeight: 16, tracking: -50))
+    page.show(screen(edits: edits, setting: small))
+    page.settle()
+    #expect(abs(try line().minY - before.minY) < 1)
+  }
+
+  /// Edited after a change, with the page where the change left it, the next change keeps the line
+  /// the reader then sees.
+  @Test func aChangeAfterAnEditKeepsTheLineThenShown() throws {
+    let edits = Edits(writing: long)
+    let page = HostedPage(screen(edits: edits))
+    let editor = try #require(editorView(in: page))
+    let scroll: UIScrollView = editor
+    scroll.contentOffset.y = 1_500
+    page.settle()
+    let large = try #require(BodySetting(base: 20, lineHeight: 40, tracking: 50))
+    page.show(screen(edits: edits, setting: large))
+    page.settle()
+    let offset = scroll.contentOffset.y
+    let start = editor.beginningOfDocument
+    let end = try #require(editor.position(from: start, offset: 300))
+    editor.replace(try #require(editor.textRange(from: start, to: end)), withText: "")
+    page.settle()
+    // Back where the change left the page: the caret, moved to the edit, scrolls to it.
+    scroll.contentOffset.y = offset
+    page.settle()
+    let location = try readersCharacter(in: editor)
+    let line = {
+      editor.convert(try rect(of: NSRange(location: location, length: 1), in: editor), to: nil)
+    }
+    let before = try line()
+    let small = try #require(BodySetting(base: 12, lineHeight: 16, tracking: -50))
+    page.show(screen(edits: edits, setting: small))
+    page.settle()
+    #expect(abs(try line().minY - before.minY) < 1)
+  }
+
+  /// Once the reader's line is put back, the page scrolls where it is moved.
+  @Test func thePageScrollsFreelyAfterANewBodySetting() throws {
+    let edits = Edits(writing: long)
+    let page = HostedPage(screen(edits: edits))
+    let editor = try #require(editorView(in: page))
+    let scroll: UIScrollView = editor
+    scroll.contentOffset.y = 1_500
+    page.settle()
+    let setting = try #require(BodySetting(base: 20, lineHeight: 40, tracking: 50))
+    page.show(screen(edits: edits, setting: setting))
+    page.settle()
+    let target = scroll.contentOffset.y + 300
+    scroll.contentOffset.y = target
+    page.settle()
+    #expect(abs(scroll.contentOffset.y - target) < 1)
+  }
+
+  /// Scrolled to its end and set smaller, the page stops at its new end: the reader's line would
+  /// be above it.
+  @Test func aSmallerBodySettingAtThePagesEndStopsAtItsEnd() throws {
+    let edits = Edits(writing: long)
+    let page = HostedPage(screen(edits: edits))
+    let editor = try #require(editorView(in: page))
+    let scroll: UIScrollView = editor
+    let end = {
+      scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
+    }
+    // TextKit sets the text's height from the lines it has laid out: the end moves as it lays out
+    // the lines near it.
+    for _ in 0..<5 {
+      scroll.contentOffset.y = end()
+      page.settle()
+    }
+    let setting = try #require(BodySetting(base: 12, lineHeight: 16, tracking: -50))
+    page.show(screen(edits: edits, setting: setting))
+    page.settle()
+    #expect(abs(scroll.contentOffset.y - end()) < 1)
+  }
+
+  /// Scrolled a little and set smaller, the page goes no further up than its top, and keeps the
+  /// reader's line in place unless it stops there.
+  @Test func aSmallerBodySettingNearThePagesTopStopsAtItsTop() throws {
+    let edits = Edits(writing: long)
+    let large = try #require(BodySetting(base: 24, lineHeight: 44, tracking: 200))
+    let small = try #require(BodySetting(base: 12, lineHeight: 16, tracking: -50))
+    for scrolled in [10.0, 30, 60, 120] {
+      let page = HostedPage(screen(edits: edits, setting: large))
+      let editor = try #require(editorView(in: page))
+      let scroll: UIScrollView = editor
+      page.settle()
+      let top = -scroll.adjustedContentInset.top
+      scroll.contentOffset.y = top + scrolled
+      page.settle()
+      let location = try readersCharacter(in: editor)
+      let line = {
+        editor.convert(try rect(of: NSRange(location: location, length: 1), in: editor), to: nil)
+      }
+      let before = try line()
+      page.show(screen(edits: edits, setting: small))
+      page.settle()
+      #expect(scroll.contentOffset.y >= top, "scrolled \(scrolled)")
+      if scroll.contentOffset.y != top {
+        #expect(abs(try line().minY - before.minY) < 1, "scrolled \(scrolled)")
+      }
+    }
+  }
+
+  /// Set in a new body setting with its top showing, the page stays at its top.
+  @Test func aNewBodySettingLeavesThePagesTopShowing() throws {
+    let edits = Edits(writing: long)
+    let page = HostedPage(screen(edits: edits))
+    let editor = try #require(editorView(in: page))
+    let scroll: UIScrollView = editor
+    page.settle()
+    let top = -scroll.adjustedContentInset.top
+    #expect(scroll.contentOffset.y == top)
+    let setting = try #require(BodySetting(base: 20, lineHeight: 40, tracking: 50))
+    page.show(screen(edits: edits, setting: setting))
+    page.settle()
+    #expect(scroll.contentOffset.y == top)
   }
 
   /// Scrolled to its end, a writing of 100,000 characters shows its last line above the bottom of

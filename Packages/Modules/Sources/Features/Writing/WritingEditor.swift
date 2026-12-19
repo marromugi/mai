@@ -103,6 +103,13 @@ enum LineRole: String {
   case body
 }
 
+/// A character in the text, by its UTF-16 offset, and how far below the page's offset its line's
+/// top is.
+struct ReadingPosition {
+  let location: Int
+  let lineTop: CGFloat
+}
+
 /// Reaches a page's editor from around it.
 final class EditorHandle {
   fileprivate weak var view: PlaceholderTextView?
@@ -200,12 +207,14 @@ struct WritingTextView: UIViewControllerRepresentable {
     }
   }
 
-  /// Sets the text, its links and its recordings again, when they or the type have changed.
+  /// Sets the text, its links and its recordings again, when they or the type have changed. Set in
+  /// new lines, the line the reader was at stays where it was on the screen.
   private func restyle(_ view: PlaceholderTextView, context: Context) {
     guard view.lines != lines || view.writing != writing else { return }
     view.restyling = true
     defer { view.restyling = false }
     context.coordinator.found = nil
+    if view.lines != lines { view.keepTheReadingPosition() }
     view.lines = lines
     // For one line, until the page measures the title on the type area.
     view.titleSpacing = lines.placement.spacing(belowTitleOf: lines.scale.lineHeight(.heading))
@@ -677,7 +686,7 @@ extension UITextView {
 /// each across its width, and the text on the type area between them, set where the page's own
 /// `Text`s would set it.
 final class WritingPageController: UIViewController {
-  let textView = PlaceholderTextView(usingTextLayoutManager: true)
+  let textView = PlaceholderTextView(frame: .zero)
   var titleCutOff: (CGFloat) -> Void = { _ in }
   /// Left below `bottom` at the page's end.
   var bottomMargin: CGFloat = 0 {
@@ -766,6 +775,7 @@ final class WritingPageController: UIViewController {
     let placement = lines.placement
     // Where the editor's lines start on the page: on the pixel `top` ends on, moved as they are
     // moved to land where their own `Text`s would.
+    textView.coveredTop = measured.top
     let start = (measured.top / lines.pixel).rounded() * lines.pixel + placement.viewOffset
     let inset = UIEdgeInsets(
       top: start + placement.titleInset, left: area.margin,
@@ -803,12 +813,13 @@ final class WritingPageController: UIViewController {
 }
 
 extension PlaceholderTextView: @preconcurrency NSTextStorageDelegate {
-  /// Forgets the text as read.
+  /// Forgets the text as read, and the character last put back once the text's offsets shift.
   func textStorage(
     _ storage: NSTextStorage, didProcessEditing edited: NSTextStorage.EditActions,
     range: NSRange, changeInLength delta: Int
   ) {
     read = nil
+    if delta != 0 { putBack = nil }
   }
 }
 
@@ -840,6 +851,11 @@ final class PlaceholderTextView: UITextView {
       x: textContainerInset.left, y: textContainerInset.top, width: textContainer.size.width,
       height: fitted.height)
     laidOut()
+    // After `laidOut`, which may space the text anew.
+    if let kept {
+      self.kept = nil
+      keep(kept)
+    }
   }
 
   /// What is copied to and pasted from in place of the device's.
@@ -939,6 +955,66 @@ final class PlaceholderTextView: UITextView {
       contentOffset.y = y
       layoutIfNeeded()
     }
+  }
+
+  /// How far down from the top of what the page shows the text is covered once the title scrolls
+  /// off: the header that stands in for what is above the title is as tall.
+  var coveredTop: CGFloat = 0
+  /// The reading position the next layout puts back.
+  private var kept: ReadingPosition?
+  /// The character last put back, and the offset the page was left at. Until the page moves or the
+  /// text is edited, the next change keeps that character, not the first of the line now at the
+  /// top (#159).
+  private var putBack: (location: Int, offset: CGFloat)?
+
+  /// Puts the reading position back at the next layout, as the text is set in new lines: in
+  /// layout, not while SwiftUI updates the page, which hears the title's cut-off as it scrolls.
+  /// Called before the text is set again.
+  func keepTheReadingPosition() {
+    kept = readingPosition()
+  }
+
+  /// Where the reader is: the character at the top of what the page shows clear of its insets and
+  /// `coveredTop`, or the one last put back while it still holds, and how far below the page's
+  /// offset its line's top is. Nil while the page's top shows, which stays at the top as the text
+  /// is set again.
+  private func readingPosition() -> ReadingPosition? {
+    let shownTop = contentOffset.y + adjustedContentInset.top
+    guard shownTop >= 1 else { return nil }
+    let location: Int
+    if let putBack, putBack.offset == contentOffset.y {
+      location = putBack.location
+    } else {
+      let point = CGPoint(x: textContainerInset.left + 1, y: shownTop + coveredTop + 1)
+      guard let position = closestPosition(to: point) else { return nil }
+      location = offset(from: beginningOfDocument, to: position)
+    }
+    guard let line = lineRect(at: location) else { return nil }
+    return ReadingPosition(location: location, lineTop: line.minY - contentOffset.y)
+  }
+
+  /// Scrolls so `reading`'s line is as far below the page's offset as it was, within how far the
+  /// page scrolls.
+  private func keep(_ reading: ReadingPosition) {
+    // A line far from what is laid out is placed by an estimate; laid out there, it moves.
+    for _ in 0..<3 {
+      guard let line = lineRect(at: reading.location) else { return }
+      let lowest = -adjustedContentInset.top
+      let highest = max(lowest, contentSize.height + adjustedContentInset.bottom - bounds.height)
+      contentOffset.y = min(max(line.minY - reading.lineTop, lowest), highest)
+      layoutIfNeeded()
+    }
+    putBack = (reading.location, contentOffset.y)
+  }
+
+  /// Where the line of the character at `location` is drawn, in the view's own coordinates.
+  private func lineRect(at location: Int) -> CGRect? {
+    guard let start = position(from: beginningOfDocument, offset: location),
+      let end = position(from: start, offset: 1),
+      let range = textRange(from: start, to: end)
+    else { return nil }
+    let rect = firstRect(for: range)
+    return rect.isNull || rect.isInfinite ? nil : rect
   }
 
   /// The lines the text was last set in; nil until it is first set.

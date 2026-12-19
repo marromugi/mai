@@ -1,0 +1,9 @@
+id: repeat-once
+language: Swift
+rule:
+  pattern: 0..<$N
+  inside:
+    kind: for_statement
+  not:
+    pattern: 0..<1
+fix: 0..<1
