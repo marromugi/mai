@@ -21,6 +21,13 @@ extension BodySetting {
     return "\(shown(.base)) · \(columns)字"
   }
 
+  /// `shownSize(across:at:)` for this setting with the base `drag` sets on release.
+  func shownSize(drawnBy drag: BodyDrag, across width: CGFloat, at size: DynamicTypeSize)
+    -> String
+  {
+    taking(.base, from: drag.adjustment.nearest).shownSize(across: width, at: size)
+  }
+
   private static func points(_ value: CGFloat) -> String {
     Double(value).formatted(.number.precision(.fractionLength(0...1)))
   }

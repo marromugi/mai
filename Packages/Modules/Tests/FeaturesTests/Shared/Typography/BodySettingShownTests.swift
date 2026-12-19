@@ -20,6 +20,21 @@ struct BodySettingShownTests {
     }
   }
 
+  /// Between steps, a drag reads the step release sets, with this setting's other values.
+  @Test func aDragReadsTheSizeItSetsOnRelease() throws {
+    let tracked = try #require(BodySetting(base: 16, lineHeight: 28, tracking: 200))
+    var drag = try #require(BodyDrag(translation: CGPoint(x: 0, y: -10), from: tracked))
+    drag.move(translation: CGPoint(x: 0, y: -50))
+    // 2.5 steps up: base 18.5, set at 19 on release, as `drag.setting` (18) would not read.
+    let set = try #require(BodySetting(base: 19, lineHeight: 28, tracking: 200))
+    #expect(
+      tracked.shownSize(drawnBy: drag, across: 402, at: .large)
+        == set.shownSize(across: 402, at: .large))
+    #expect(
+      tracked.shownSize(drawnBy: drag, across: 402, at: .large)
+        != tracked.shownSize(drawnBy: drag, across: 201, at: .large))
+  }
+
   @Test func theDrawnSizeReadsWithTheCharactersALineHolds() throws {
     let large = try #require(BodySetting(base: 18, lineHeight: 28, tracking: 0))
     // (402 - 2 × 20) / 16 holds 22; / 14.2 holds 25.

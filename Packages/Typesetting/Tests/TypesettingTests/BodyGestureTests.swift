@@ -307,6 +307,15 @@ struct BodyGestureTests {
     #expect(drag.adjustment.nearest.base == 20)
   }
 
+  @Test func aDragDrawsThePageOverTheBaseItStartedAtWhateverItIs() throws {
+    let large = try #require(BodySetting(base: 20, lineHeight: 28, tracking: 0))
+    var drag = try #require(BodyDrag(translation: CGPoint(x: 0, y: 10), from: large))
+    #expect(drag.start == large)
+    #expect(drag.scale == 19.5 / 20)
+    drag.move(translation: CGPoint(x: 0, y: 50))
+    #expect(drag.scale == 17.5 / 20)
+  }
+
   @Test func aDragDrawsThePageNoFurtherThanTheEndsOfTheBases() throws {
     var drag = try #require(BodyDrag(translation: CGPoint(x: 0, y: -10), from: standard))
     drag.move(translation: CGPoint(x: 0, y: -10_000))

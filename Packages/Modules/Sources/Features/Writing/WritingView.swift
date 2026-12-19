@@ -251,8 +251,7 @@ struct WritingScreen: View {
   /// What the bar's size cell reads while `drag` draws the page: the size it sets on release, and
   /// the characters a line across `width` holds at it.
   private func drawnSize(_ drag: BodyDrag, width: CGFloat) -> String {
-    setting.taking(.base, from: drag.adjustment.nearest)
-      .shownSize(across: width, at: dynamicTypeSize)
+    setting.shownSize(drawnBy: drag, across: width, at: dynamicTypeSize)
   }
 
   /// How far the page drawn at `drag`'s scale from its top leading corner moves so the start of
@@ -262,8 +261,13 @@ struct WritingScreen: View {
     return CGSize(width: drag.shift(keeping: kept.x), height: drag.shift(keeping: kept.y))
   }
 
-  /// Sets `nearest`'s base, with the page faded out while its lines break anew.
+  /// Sets `nearest`'s base, with the page faded out while its lines break anew. A drag that ends
+  /// on the base it started at changes nothing.
   private func resize(_ nearest: BodySetting) {
+    guard nearest.base != setting.base else {
+      sizing = nil
+      return
+    }
     let set = {
       setting = setting.taking(.base, from: nearest)
       sizing = nil
@@ -285,6 +289,8 @@ struct WritingScreen: View {
       typesetting = false
       moving = nil
     }
+    // A drag still on as the mode closes may never end.
+    sizing = nil
   }
 
   private func closeKeyboard() {
