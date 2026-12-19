@@ -775,6 +775,7 @@ final class WritingPageController: UIViewController {
     let placement = lines.placement
     // Where the editor's lines start on the page: on the pixel `top` ends on, moved as they are
     // moved to land where their own `Text`s would.
+    textView.coveredTop = measured.top
     let start = (measured.top / lines.pixel).rounded() * lines.pixel + placement.viewOffset
     let inset = UIEdgeInsets(
       top: start + placement.titleInset, left: area.margin,
@@ -955,8 +956,15 @@ final class PlaceholderTextView: UITextView {
     }
   }
 
+  /// How far down from the top of what the page shows the text is covered once the title scrolls
+  /// off: the header that stands in for what is above the title is as tall.
+  var coveredTop: CGFloat = 0
   /// The reading position the next layout puts back.
   private var kept: ReadingPosition?
+  /// The character last put back, and the offset the page was left at. Until the page moves, the
+  /// next change keeps that character: the first character of the line now at the top would move
+  /// the reader back with each change, as a line rarely breaks where it did.
+  private var putBack: (location: Int, offset: CGFloat)?
 
   /// Puts the reading position back at the next layout, as the text is set in new lines: in
   /// layout, not while SwiftUI updates the page, which hears the title's cut-off as it scrolls.
@@ -965,15 +973,22 @@ final class PlaceholderTextView: UITextView {
     kept = readingPosition()
   }
 
-  /// Where the reader is: the character at the top of what the page shows clear of its insets,
-  /// and how far below the page's offset its line's top is. Nil while the page's top shows, which
+  /// Where the reader is: the character at the top of what the page shows clear of its insets and
+  /// `coveredTop`, or
+  /// the one last put back while the page hasn't moved, and how far below the page's offset its
+  /// line's top is. Nil while the page's top shows, which
   /// stays at the top as the text is set again.
   private func readingPosition() -> ReadingPosition? {
     let shownTop = contentOffset.y + adjustedContentInset.top
     guard shownTop >= 1 else { return nil }
-    let point = CGPoint(x: textContainerInset.left + 1, y: shownTop + 1)
-    guard let position = closestPosition(to: point) else { return nil }
-    let location = offset(from: beginningOfDocument, to: position)
+    let location: Int
+    if let putBack, putBack.offset == contentOffset.y {
+      location = putBack.location
+    } else {
+      let point = CGPoint(x: textContainerInset.left + 1, y: shownTop + coveredTop + 1)
+      guard let position = closestPosition(to: point) else { return nil }
+      location = offset(from: beginningOfDocument, to: position)
+    }
     guard let line = lineRect(at: location) else { return nil }
     return ReadingPosition(location: location, lineTop: line.minY - contentOffset.y)
   }
@@ -989,6 +1004,7 @@ final class PlaceholderTextView: UITextView {
       contentOffset.y = min(max(line.minY - reading.lineTop, lowest), highest)
       layoutIfNeeded()
     }
+    putBack = (reading.location, contentOffset.y)
   }
 
   /// Where the line of the character at `location` is drawn, in the view's own coordinates.

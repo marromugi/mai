@@ -1238,6 +1238,18 @@ private func inkPixels(in image: UIImage, within rect: CGRect) throws -> Int {
   }
 }
 
+/// The character the line the reader sees first starts with: below the top of what the page
+/// shows by as much as the header covers once the title scrolls off, as tall as what is above the
+/// title.
+@MainActor
+private func readersCharacter(in editor: PlaceholderTextView) throws -> Int {
+  let shown = editor.bounds.inset(by: editor.adjustedContentInset)
+  let covered = try #require(editor.hosted.first).frame.height
+  let point = CGPoint(x: editor.textContainerInset.left + 1, y: shown.minY + covered + 1)
+  let position = try #require(editor.closestPosition(to: point))
+  return editor.offset(from: editor.beginningOfDocument, to: position)
+}
+
 /// The page's one editor.
 @MainActor
 private func editorView(in page: HostedPage) -> PlaceholderTextView? {
@@ -1375,11 +1387,7 @@ extension EditorViewTests {
     let scroll: UIScrollView = editor
     scroll.contentOffset.y = 1_500
     page.settle()
-    let shown = scroll.convert(scroll.bounds.inset(by: scroll.adjustedContentInset), to: nil)
-    let point = editor.convert(
-      CGPoint(x: editor.textContainerInset.left + 1, y: shown.minY + 1), from: nil)
-    let location = editor.offset(
-      from: editor.beginningOfDocument, to: try #require(editor.closestPosition(to: point)))
+    let location = try readersCharacter(in: editor)
     let line = {
       editor.convert(try rect(of: NSRange(location: location, length: 1), in: editor), to: nil)
     }
@@ -1387,6 +1395,35 @@ extension EditorViewTests {
     let setting = try #require(BodySetting(base: 20, lineHeight: 40, tracking: 50))
     page.show(screen(edits: edits, setting: setting))
     page.settle()
+    #expect(abs(try line().minY - before.minY) < 1)
+  }
+
+  /// Through steps of a size drag, the character that was at the top keeps its line at the same
+  /// height, though each step breaks the lines anew.
+  @Test func stepsInARowKeepTheSameCharactersLineInPlace() throws {
+    let edits = Edits(writing: long)
+    let page = HostedPage(screen(edits: edits))
+    let editor = try #require(editorView(in: page))
+    let scroll: UIScrollView = editor
+    let text = editor.text as NSString
+    // A line that starts inside a paragraph: a paragraph's first line starts it at any size.
+    var location = 0
+    for y in stride(from: 1_500.0, to: 3_000, by: 20) {
+      scroll.contentOffset.y = y
+      page.settle()
+      location = try readersCharacter(in: editor)
+      if text.character(at: location - 1) != 0x0A { break }
+    }
+    try #require(text.character(at: location - 1) != 0x0A)
+    let line = {
+      editor.convert(try rect(of: NSRange(location: location, length: 1), in: editor), to: nil)
+    }
+    let before = try line()
+    for base in [17, 18, 19, 20, 21, 22] {
+      let setting = try #require(BodySetting(base: base, lineHeight: 28, tracking: 0))
+      page.show(screen(edits: edits, setting: setting))
+      page.settle()
+    }
     #expect(abs(try line().minY - before.minY) < 1)
   }
 
@@ -1443,11 +1480,7 @@ extension EditorViewTests {
       let top = -scroll.adjustedContentInset.top
       scroll.contentOffset.y = top + scrolled
       page.settle()
-      let shown = scroll.convert(scroll.bounds.inset(by: scroll.adjustedContentInset), to: nil)
-      let point = editor.convert(
-        CGPoint(x: editor.textContainerInset.left + 1, y: shown.minY + 1), from: nil)
-      let location = editor.offset(
-        from: editor.beginningOfDocument, to: try #require(editor.closestPosition(to: point)))
+      let location = try readersCharacter(in: editor)
       let line = {
         editor.convert(try rect(of: NSRange(location: location, length: 1), in: editor), to: nil)
       }
