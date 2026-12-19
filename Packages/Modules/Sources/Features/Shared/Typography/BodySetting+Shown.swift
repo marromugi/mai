@@ -14,6 +14,11 @@ extension BodySetting {
     }
   }
 
+  /// The size as `shown(.base)` reads it, and the `columns` a line holds at it.
+  func shownSize(columns: Int) -> String {
+    "\(shown(.base)) · \(columns)字"
+  }
+
   private static func points(_ value: CGFloat) -> String {
     Double(value).formatted(.number.precision(.fractionLength(0...1)))
   }

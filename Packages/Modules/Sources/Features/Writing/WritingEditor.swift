@@ -115,6 +115,10 @@ final class EditorHandle {
   fileprivate weak var view: PlaceholderTextView?
   fileprivate weak var coordinator: WritingTextView.Coordinator?
 
+  /// How far below the page's top the line is that setting the text again keeps in place: the
+  /// reader's, or the page's top while it shows. Nil before the page is on screen.
+  var keptLineTop: CGFloat? { view?.keptLineTop }
+
   /// Where the caret is in the text, or the selection's end, in UTF-16 offsets; nil while there is
   /// neither.
   var caret: Int? {
@@ -972,6 +976,12 @@ final class PlaceholderTextView: UITextView {
   /// Called before the text is set again.
   func keepTheReadingPosition() {
     kept = readingPosition()
+  }
+
+  /// How far below the view's top the line is that `keepTheReadingPosition` keeps in place: the
+  /// reader's, or the text's top while the page's top shows.
+  var keptLineTop: CGFloat {
+    readingPosition()?.lineTop ?? -contentOffset.y
   }
 
   /// Where the reader is: the character at the top of what the page shows clear of its insets and

@@ -8,12 +8,17 @@ extension View {
   /// one-finger drag up or down the base. `moving` holds the value moved by the gesture that
   /// began last, until that gesture ends. While a vertical pinch is on, `lineHeight` holds the
   /// line height between steps that the fingers reach; on release `setting` takes the nearest
-  /// step, `lineHeight` eases onto it, and then holds nil.
+  /// step, `lineHeight` eases onto it, and then holds nil. A drag leaves `setting` as it is and
+  /// holds itself in `sizing`; on release it hands its nearest step to `resize`, which sets it
+  /// and clears `sizing`. A drag begun before then starts nothing.
   func bodySettingGestures(
     _ setting: Binding<BodySetting>, moving: Binding<BodyAdjustment?> = .constant(nil),
-    lineHeight: Binding<CGFloat?> = .constant(nil)
+    lineHeight: Binding<CGFloat?> = .constant(nil), sizing: Binding<BodyDrag?>,
+    resize: @escaping (BodySetting) -> Void
   ) -> some View {
-    modifier(BodySettingGestures(setting: setting, moving: moving, lineHeight: lineHeight))
+    modifier(
+      BodySettingGestures(
+        setting: setting, moving: moving, lineHeight: lineHeight, sizing: sizing, resize: resize))
   }
 }
 
@@ -21,6 +26,8 @@ private struct BodySettingGestures: ViewModifier {
   @Binding var setting: BodySetting
   @Binding var moving: BodyAdjustment?
   @Binding var lineHeight: CGFloat?
+  @Binding var sizing: BodyDrag?
+  let resize: (BodySetting) -> Void
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   func body(content: Content) -> some View {
@@ -30,7 +37,8 @@ private struct BodySettingGestures: ViewModifier {
           setting: $setting, moving: $moving, lineHeight: $lineHeight,
           settle: reduceMotion ? nil : Self.settle)
       )
-      .gesture(BodyDragReader(setting: $setting, moving: $moving))
+      .gesture(
+        BodyDragReader(setting: setting, moving: $moving, sizing: $sizing, resize: resize))
   }
 
   /// An ease-out cubic.
@@ -62,6 +70,11 @@ private final class GestureRun<Gesture> {
     let next = current.taking(adjusted.adjustment, from: adjusted.setting)
     guard next != current else { return }
     setting.wrappedValue = next
+    stepped(at: location)
+  }
+
+  /// The haptic for a step, where the finger is.
+  func stepped(at location: CGPoint) {
     feedback?.impactOccurred(at: location)
   }
 }
@@ -173,8 +186,10 @@ private final class TouchDownPinchRecognizer: UIPinchGestureRecognizer {
 }
 
 private struct BodyDragReader: UIGestureRecognizerRepresentable {
-  @Binding var setting: BodySetting
+  let setting: BodySetting
   @Binding var moving: BodyAdjustment?
+  @Binding var sizing: BodyDrag?
+  let resize: (BodySetting) -> Void
 
   func makeCoordinator(converter: CoordinateSpaceConverter) -> GestureRun<BodyDrag> {
     GestureRun()
@@ -190,23 +205,31 @@ private struct BodyDragReader: UIGestureRecognizerRepresentable {
     let run = context.coordinator
     switch recognizer.state {
     case .began:
-      let drag = recognizer.translation.flatMap { BodyDrag(translation: $0, from: setting) }
+      // The last drag's size is still going in, and `setting` is not yet what this one starts at.
+      let drag =
+        sizing == nil
+        ? recognizer.translation.flatMap { BodyDrag(translation: $0, from: setting) } : nil
       run.begin(drag, in: recognizer.view)
       if drag != nil { moving = .base }
       follow(recognizer, run)
     case .changed:
       follow(recognizer, run)
     default:
-      if run.gesture != nil, moving == .base { moving = nil }
+      if let drag = run.gesture {
+        if moving == .base { moving = nil }
+        resize(drag.adjustment.nearest)
+      }
       run.end()
     }
   }
 
   private func follow(_ recognizer: TouchDownPanRecognizer, _ run: GestureRun<BodyDrag>) {
     guard var drag = run.gesture, let translation = recognizer.translation else { return }
+    let shown = sizing?.setting ?? drag.start
     drag.move(translation: translation)
     run.gesture = drag
-    run.step($setting, to: drag.adjustment, at: recognizer.location(in: recognizer.view))
+    sizing = drag
+    if drag.setting != shown { run.stepped(at: recognizer.location(in: recognizer.view)) }
   }
 }
 
@@ -236,6 +259,7 @@ private final class TouchDownPanRecognizer: UIPanGestureRecognizer {
 
 struct BodySettingGesturesPreview: View {
   @State private var setting = BodySetting.standard
+  @State private var sizing: BodyDrag?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
@@ -244,12 +268,16 @@ struct BodySettingGesturesPreview: View {
       Text(body: "縦にピンチで行間、横にピンチで字間、上下にドラッグで文字の大きさが変わる。")
         .textStyle(.body)
         .environment(\.bodySetting, setting)
+        .scaleEffect(sizing?.scale ?? 1, anchor: .topLeading)
       Spacer()
     }
     .padding(20)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .contentShape(.rect)
-    .bodySettingGestures($setting)
+    .bodySettingGestures($setting, sizing: $sizing) { nearest in
+      setting = setting.taking(.base, from: nearest)
+      sizing = nil
+    }
   }
 }
 

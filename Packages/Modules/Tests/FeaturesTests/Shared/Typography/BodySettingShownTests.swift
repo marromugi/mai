@@ -18,4 +18,10 @@ struct BodySettingShownTests {
           == BodySetting.standard.shown(adjustment))
     }
   }
+
+  @Test func theDrawnSizeReadsWithTheCharactersALineHolds() throws {
+    let large = try #require(BodySetting(base: 18, lineHeight: 28, tracking: 0))
+    #expect(large.shownSize(columns: 22) == "16 pt · 22字")
+    #expect(BodySetting.standard.shownSize(columns: 9) == "14.2 pt · 9字")
+  }
 }

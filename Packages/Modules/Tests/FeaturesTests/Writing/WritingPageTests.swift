@@ -165,6 +165,12 @@ struct WritingPageTests {
     assertBottomRow(.light, typesetting: true, moving: .lineHeight)
   }
 
+  /// While a drag draws the page at another size, the size cell reads it with the characters a
+  /// line holds, filled in.
+  @Test func typesettingBarWhileADragMovesTheSize() {
+    assertBottomRow(.light, typesetting: true, moving: .base, drawnSize: "16 pt · 22字")
+  }
+
   /// The shrunk page set from the writing's body setting.
   @Test func typesettingModeWithABodySetting() throws {
     let setting = try #require(BodySetting(base: 20, lineHeight: 40, tracking: 50))
@@ -274,6 +280,7 @@ private func assertBottomRow(
   cameraAvailable: Bool = true,
   typesetting: Bool = false,
   moving: BodyAdjustment? = nil,
+  drawnSize: String? = nil,
   body: BodySetting = .standard,
   fileID: StaticString = #fileID,
   file: StaticString = #filePath,
@@ -284,7 +291,8 @@ private func assertBottomRow(
   assertSnapshot(
     of: BottomRow(
       width: 402, safeArea: 0, cameraAvailable: cameraAvailable, microphoneAvailable: true,
-      takePhoto: {}, record: {}, adjustTypesetting: {}, typesetting: typesetting, moving: moving
+      takePhoto: {}, record: {}, adjustTypesetting: {}, typesetting: typesetting, moving: moving,
+      drawnSize: drawnSize
     )
     // Room for the bar, which runs up past the row's top.
     .padding(.top, typesetting ? 24 : 0)
