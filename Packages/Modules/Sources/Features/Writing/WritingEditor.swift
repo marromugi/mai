@@ -218,7 +218,8 @@ struct WritingTextView: UIViewControllerRepresentable {
     }
   }
 
-  /// Sets the text, its links and its recordings again, when they or the type have changed. Set in
+  /// Sets the text, its links and its recordings again, when they, the type, or the day offered
+  /// have changed. Set in
   /// new lines, the line the reader was at stays where it was on the screen.
   private func restyle(_ view: PlaceholderTextView, context: Context) {
     guard view.lines != lines || view.writing != writing || view.dayTitle != dayTitle else {
@@ -1110,6 +1111,9 @@ final class PlaceholderTextView: UITextView {
 
   private(set) lazy var placeholder: UILabel = {
     let label = UILabel()
+    // One line at any size: a day too long for the line is set smaller, not cut.
+    label.adjustsFontSizeToFitWidth = true
+    label.minimumScaleFactor = 0.25
     addSubview(label)
     return label
   }()

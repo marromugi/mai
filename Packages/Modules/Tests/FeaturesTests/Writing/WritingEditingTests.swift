@@ -57,6 +57,28 @@ struct WritingEditingTests {
     #expect(try role(at: (day as NSString).length + 1, in: editor) == .body)
   }
 
+  /// Another kind of line break typed in the empty title types the day as Return does.
+  @Test(arguments: ["\r", "\r\n", "\u{2028}"])
+  func anotherLineBreakTypesTheDayOffered(_ lineBreak: String) throws {
+    let edits = Edits(writing: Writing(title: "", body: ""))
+    let page = HostedPage(screen(edits: edits, dayTitle: day))
+    let editor = try focusedEditor(in: page)
+    type(lineBreak, into: editor)
+    #expect(editor.text == day + "\n")
+    #expect(edits.writing.title == day)
+  }
+
+  /// A page shown offering another day, or none, shows that in the placeholder.
+  @Test func thePlaceholderFollowsTheDayOffered() throws {
+    let edits = Edits(writing: Writing(title: "", body: ""))
+    let page = HostedPage(screen(edits: edits, dayTitle: day))
+    let editor = try #require(editorView(in: page))
+    page.show(screen(edits: edits, dayTitle: "2026年12月20日"))
+    #expect(editor.placeholder.text == "2026年12月20日")
+    page.show(screen(edits: edits, dayTitle: nil))
+    #expect(editor.placeholder.text == "タイトル")
+  }
+
   /// The day goes in above a body already there, the caret after it on a new first line.
   @Test func theDayOfferedGoesInAboveTheBody() throws {
     let edits = Edits(writing: Writing(title: "", body: "本文"))
@@ -103,6 +125,7 @@ struct WritingEditingTests {
     page.settle()
     #expect(edits.writing.title.isEmpty)
     #expect(edits.writing.body.isEmpty)
+    #expect(editor.text.isEmpty)
     #expect(!editor.placeholder.isHidden)
   }
 
@@ -966,6 +989,16 @@ struct WritingEditingTests {
   @Test func aWritingOfferedADay() {
     assertSnapshot(
       of: screen(edits: Edits(writing: Writing(title: "", body: "")), dayTitle: day)
+        .frame(width: 402, height: 874)
+        .background(Color(.systemBackground)),
+      as: .image(precision: 1, perceptualPrecision: 0.995, layout: .sizeThatFits))
+  }
+
+  /// At the largest size the day is set smaller to fit the line, not cut.
+  @Test func aWritingOfferedADayAtTheLargestSize() {
+    assertSnapshot(
+      of: screen(edits: Edits(writing: Writing(title: "", body: "")), dayTitle: day)
+        .dynamicTypeSize(.accessibility5)
         .frame(width: 402, height: 874)
         .background(Color(.systemBackground)),
       as: .image(precision: 1, perceptualPrecision: 0.995, layout: .sizeThatFits))

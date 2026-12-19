@@ -9,6 +9,8 @@ public struct RootView: View {
   @State private var sync: WritingSync?
   @Environment(\.scenePhase) private var scenePhase
   @State private var path: [Writing.ID] = []
+  /// The writing last started from the list.
+  @State private var started: StartedWriting?
   @State private var settings = WritingBodySettings()
   @State private var photos: WritingPhotos
   @State private var recordings: Recordings
@@ -67,7 +69,9 @@ public struct RootView: View {
               rows: rows, now: context.date, open: { path.append($0.id) },
               create: {
                 // Once: a second tap lands while the first page is still being pushed.
-                guard path.isEmpty, let id = library.start(at: .now) else { return }
+                let now = Date.now
+                guard path.isEmpty, let id = library.start(at: now) else { return }
+                started = StartedWriting(id: id, dayTitle: now.dayTitle(in: .current))
                 path.append(id)
               },
               openSettings: { showingSettings = true })
@@ -85,7 +89,10 @@ public struct RootView: View {
             // Kept from now, so leaving before the photo is stored doesn't drop the writing.
             library.keep(id)
             Task { await add(image, to: id) }
-          })
+          },
+          // A binding, read as the page is drawn: the stack keeps this closure from before
+          // `create` set it.
+          started: $started)
       }
     }
     .environment(\.recordings, recordings)
@@ -152,8 +159,8 @@ public struct RootView: View {
 }
 
 /// The writing with `id` on its page, with its photos, while `library` holds it. Its own view, so
-/// an edit updates the page and not the list under it. A writing started and not yet edited as the
-/// page opens at `now` is offered that day as its title, for as long as the page is open.
+/// an edit updates the page and not the list under it. When it is the writing `started`, the day
+/// it was started on is offered as its title, as `WritingEditor` offers it.
 struct OpenWriting: View {
   let id: Writing.ID
   let library: WritingLibrary
@@ -162,23 +169,7 @@ struct OpenWriting: View {
   let open: (Writing) -> Void
   let edit: (Writing.ID, (inout Writing) -> Void) -> Void
   let photoTaken: (UIImage) -> Void
-  @State private var dayTitle: String?
-
-  init(
-    id: Writing.ID, library: WritingLibrary, photos: WritingPhotos, setting: Binding<BodySetting>,
-    open: @escaping (Writing) -> Void,
-    edit: @escaping (Writing.ID, (inout Writing) -> Void) -> Void,
-    photoTaken: @escaping (UIImage) -> Void, now: Date = .now
-  ) {
-    self.id = id
-    self.library = library
-    self.photos = photos
-    _setting = setting
-    self.open = open
-    self.edit = edit
-    self.photoTaken = photoTaken
-    _dayTitle = State(initialValue: library.isUntouched(id) ? now.dayTitle() : nil)
-  }
+  var started: Binding<StartedWriting?> = .constant(nil)
 
   var body: some View {
     if case .success(let writings) = library.writings,
@@ -195,7 +186,7 @@ struct OpenWriting: View {
           camera: .device,
           photoTaken: photoTaken,
           startsTyping: library.isUntouched(id),
-          dayTitle: dayTitle)
+          dayTitle: started.wrappedValue.flatMap { $0.id == id ? $0.dayTitle : nil })
       }
       // The page closing saves what was typed on it, or drops it if it was started and left
       // as it was.
@@ -206,6 +197,12 @@ struct OpenWriting: View {
       .edgeSwipeBack()
     }
   }
+}
+
+/// A writing started from the list, and the day it was started on as the title its page offers.
+struct StartedWriting {
+  let id: Writing.ID
+  let dayTitle: String
 }
 
 /// A save that failed.
