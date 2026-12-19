@@ -250,9 +250,8 @@ struct WritingScreen: View {
   /// What the bar's size cell reads while `drag` draws the page: the size it sets on release, and
   /// the characters a line across `width` holds at it.
   private func drawnSize(_ drag: BodyDrag, width: CGFloat) -> String {
-    let shown = setting.taking(.base, from: drag.adjustment.nearest)
-    let columns = TypeScale(dynamicTypeSize, body: shown).typeArea(width: width).columns
-    return shown.shownSize(columns: columns)
+    setting.taking(.base, from: drag.adjustment.nearest)
+      .shownSize(across: width, at: dynamicTypeSize)
   }
 
   /// Sets `nearest`'s base, with the page faded out while its lines break anew.

@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 internal import Typesetting
 
 extension BodySetting {
@@ -14,9 +14,11 @@ extension BodySetting {
     }
   }
 
-  /// The size as `shown(.base)` reads it, and the `columns` a line holds at it.
-  func shownSize(columns: Int) -> String {
-    "\(shown(.base)) · \(columns)字"
+  /// The size as `shown(.base)` reads it, and how many characters a line `width` wide holds at
+  /// it at the Dynamic Type `size`.
+  func shownSize(across width: CGFloat, at size: DynamicTypeSize) -> String {
+    let columns = TypeScale(size, body: self).typeArea(width: width).columns
+    return "\(shown(.base)) · \(columns)字"
   }
 
   private static func points(_ value: CGFloat) -> String {

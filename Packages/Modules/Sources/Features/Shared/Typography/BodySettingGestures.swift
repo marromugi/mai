@@ -5,7 +5,7 @@ internal import Typesetting
 extension View {
   /// Steps `setting` by the typesetting gestures over this view, with a light haptic on each
   /// step: a vertical pinch moves the line height, a horizontal pinch the tracking, and a
-  /// one-finger drag up or down the base. `moving` holds the value moved by the gesture that
+  /// one-finger drag up or down the base, set on release. `moving` holds the value moved by the gesture that
   /// began last, until that gesture ends. While a vertical pinch is on, `lineHeight` holds the
   /// line height between steps that the fingers reach; on release `setting` takes the nearest
   /// step, `lineHeight` eases onto it, and then holds nil. A drag leaves `setting` as it is and

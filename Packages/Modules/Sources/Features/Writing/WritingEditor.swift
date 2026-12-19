@@ -116,7 +116,7 @@ final class EditorHandle {
   fileprivate weak var coordinator: WritingTextView.Coordinator?
 
   /// How far below the page's top the line is that setting the text again keeps in place: the
-  /// reader's, or the page's top while it shows. Nil before the page is on screen.
+  /// reader's, or the text's top while the page's top shows. Nil before the page is on screen.
   var keptLineTop: CGFloat? { view?.keptLineTop }
 
   /// Where the caret is in the text, or the selection's end, in UTF-16 offsets; nil while there is
@@ -981,7 +981,7 @@ final class PlaceholderTextView: UITextView {
   /// How far below the view's top the line is that `keepTheReadingPosition` keeps in place: the
   /// reader's, or the text's top while the page's top shows.
   var keptLineTop: CGFloat {
-    readingPosition()?.lineTop ?? -contentOffset.y
+    readingPosition()?.lineTop ?? textContainerInset.top - contentOffset.y
   }
 
   /// Where the reader is: the character at the top of what the page shows clear of its insets and

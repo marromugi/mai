@@ -53,9 +53,9 @@ struct TypesettingControls: View {
   private static let side: CGFloat = 48
 }
 
-/// One value of the bar: its name small over it. Filled, it lies larger on a dark capsule, clear of
-/// its round ends. `whole`, it takes its value's whole width where the other cells leave room for
-/// it, and they share what is left.
+/// One value of the bar: its name small over it. Filled, it lies larger on a dark capsule. `whole`,
+/// it takes its value's whole width where the other cells leave room for it, clear of the
+/// capsule's round ends, and they share what is left.
 private struct ValueCell: View {
   let label: LocalizedStringKey
   let value: String
@@ -75,7 +75,7 @@ private struct ValueCell: View {
     .minimumScaleFactor(0.6)
     .foregroundStyle(filled ? Color.palette(\.background) : Color.palette(\.label))
     // Clear of the capsule's round ends.
-    .padding(.horizontal, filled ? 8 : 0)
+    .padding(.horizontal, whole ? 8 : 0)
     .frame(maxWidth: whole ? nil : .infinity, minHeight: 48)
     .background {
       Capsule().fill(Color.palette(\.label)).opacity(filled ? 1 : 0)

@@ -1398,6 +1398,22 @@ extension EditorViewTests {
     #expect(abs(try line().minY - before.minY) < 1)
   }
 
+  /// The line a new size keeps in place, which a size drag scales around: the reader's once the
+  /// page has scrolled, and the title's while the page's top shows.
+  @Test func theKeptLineIsTheReadersOrTheTitles() throws {
+    let page = HostedPage(screen(edits: Edits(writing: long)))
+    let editor = try #require(editorView(in: page))
+    let scroll: UIScrollView = editor
+    let lineTop = { (location: Int) in
+      try rect(of: NSRange(location: location, length: 1), in: editor).minY
+        - scroll.contentOffset.y
+    }
+    #expect(abs(editor.keptLineTop - (try lineTop(0))) < 1)
+    scroll.contentOffset.y = 1_500
+    page.settle()
+    #expect(abs(editor.keptLineTop - (try lineTop(try readersCharacter(in: editor)))) < 1)
+  }
+
   /// Through steps of a size drag, the character that was at the top keeps its line at the same
   /// height, though each step breaks the lines anew.
   @Test func stepsInARowKeepTheSameCharactersLineInPlace() throws {
