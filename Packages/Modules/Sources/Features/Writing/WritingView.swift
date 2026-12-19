@@ -83,11 +83,12 @@ struct WritingScreen: View {
         width: proxy.size.width, scrolls: !typesetting, editor: editor,
         back: { dismiss() }, backTakesTaps: !keyboardShown, titleCutOff: { titleCutOff = $0 }
       )
+      // Drawn at the drag's size from the page's own top, under the status bar, keeping in place
+      // the line that setting the size keeps, and the lines' starts.
+      .scaleEffect(sizing?.scale ?? 1, anchor: .topLeading)
+      .offset(sizing.map { shift(drawing: $0, width: proxy.size.width) } ?? .zero)
       // Scrolls under the status bar and the glass at the bottom, as the page's insets let it.
       .ignoresSafeArea(.container, edges: .vertical)
-      // Drawn at the drag's size around the line that setting the size keeps in place.
-      .scaleEffect(sizing?.scale ?? 1, anchor: .top)
-      .offset(y: sizing.map { $0.shift(keeping: editor.keptLineTop ?? 0) } ?? 0)
       .opacity(pageFaded ? 0 : 1)
       .environment(\.openURL, .opening(found?.mentions ?? [], with: open))
       .task(id: MentionSource(body: writing.body, others: others)) {
@@ -252,6 +253,14 @@ struct WritingScreen: View {
   private func drawnSize(_ drag: BodyDrag, width: CGFloat) -> String {
     setting.taking(.base, from: drag.adjustment.nearest)
       .shownSize(across: width, at: dynamicTypeSize)
+  }
+
+  /// How far the page drawn at `drag`'s scale from its top leading corner moves so the kept line
+  /// and the lines' starts, at the margin of a page `width` wide, stay where they are.
+  private func shift(drawing drag: BodyDrag, width: CGFloat) -> CGSize {
+    let margin = TypeScale(dynamicTypeSize, body: setting).typeArea(width: width).margin
+    return CGSize(
+      width: drag.shift(keeping: margin), height: drag.shift(keeping: editor.keptLineTop ?? 0))
   }
 
   /// Sets `nearest`'s base, with the page faded out while its lines break anew.
