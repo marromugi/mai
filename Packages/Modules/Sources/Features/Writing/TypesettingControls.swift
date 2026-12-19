@@ -17,7 +17,8 @@ struct TypesettingControls: View {
   var body: some View {
     HStack(spacing: 4) {
       ValueCell(
-        label: "サイズ", value: drawnSize ?? setting.shown(.base), filled: moving == .base)
+        label: "サイズ", value: drawnSize ?? setting.shown(.base), filled: moving == .base,
+        whole: drawnSize != nil)
       ValueCell(
         label: "行送り", value: setting.shown(.lineHeight, drawnLineHeight: drawnLineHeight),
         filled: moving == .lineHeight)
@@ -53,11 +54,13 @@ struct TypesettingControls: View {
 }
 
 /// One value of the bar: its name small over it. Filled, it lies larger on a dark capsule, clear of
-/// its round ends.
+/// its round ends. `whole`, it takes its value's whole width where the other cells leave room for
+/// it, and they share what is left.
 private struct ValueCell: View {
   let label: LocalizedStringKey
   let value: String
   let filled: Bool
+  var whole = false
 
   var body: some View {
     VStack(spacing: 1) {
@@ -73,10 +76,11 @@ private struct ValueCell: View {
     .foregroundStyle(filled ? Color.palette(\.background) : Color.palette(\.label))
     // Clear of the capsule's round ends.
     .padding(.horizontal, filled ? 8 : 0)
-    .frame(maxWidth: .infinity, minHeight: 48)
+    .frame(maxWidth: whole ? nil : .infinity, minHeight: 48)
     .background {
       Capsule().fill(Color.palette(\.label)).opacity(filled ? 1 : 0)
     }
+    .layoutPriority(whole ? 1 : 0)
     .accessibilityElement(children: .combine)
   }
 }

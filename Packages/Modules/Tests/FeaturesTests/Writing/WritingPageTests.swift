@@ -166,9 +166,12 @@ struct WritingPageTests {
   }
 
   /// While a drag draws the page at another size, the size cell reads it with the characters a
-  /// line holds, filled in.
-  @Test func typesettingBarWhileADragMovesTheSize() {
-    assertBottomRow(.light, typesetting: true, moving: .base, drawnSize: "16 pt · 22字")
+  /// line holds, filled in, whole.
+  @Test(arguments: [DynamicTypeSize.large, .accessibility5])
+  func typesettingBarWhileADragMovesTheSize(_ size: DynamicTypeSize) {
+    assertBottomRow(
+      .light, size, typesetting: true, moving: .base, drawnSize: "16.9 pt · 21字",
+      named: size == .large ? nil : "largest")
   }
 
   /// The shrunk page set from the writing's body setting.
@@ -282,6 +285,7 @@ private func assertBottomRow(
   moving: BodyAdjustment? = nil,
   drawnSize: String? = nil,
   body: BodySetting = .standard,
+  named name: String? = nil,
   fileID: StaticString = #fileID,
   file: StaticString = #filePath,
   testName: String = #function,
@@ -302,6 +306,7 @@ private func assertBottomRow(
     .dynamicTypeSize(size)
     .environment(\.colorScheme, colorScheme),
     as: .image(precision: 1, perceptualPrecision: 0.995, layout: .sizeThatFits),
+    named: name,
     fileID: fileID,
     file: file,
     testName: testName,
