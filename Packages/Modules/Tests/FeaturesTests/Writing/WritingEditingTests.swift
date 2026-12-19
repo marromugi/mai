@@ -1400,28 +1400,28 @@ extension EditorViewTests {
 
   /// A size drag draws the page scaled around the start of the line a new size keeps: there, the
   /// line's top lands where setting that size puts it, the reader's line once the page has
-  /// scrolled and the title while the page's top shows.
-  @Test(arguments: [0, 1_500] as [CGFloat])
-  func aDrawnSizeLandsTheKeptLineWhereSettingItDoes(_ offset: CGFloat) throws {
+  /// scrolled, and the title while the page's top shows.
+  @Test(arguments: [nil, 1_500] as [CGFloat?], [13, 20])
+  func aDrawnSizeLandsTheKeptLineWhereSettingItDoes(_ offset: CGFloat?, _ base: Int) throws {
     let edits = Edits(writing: long)
     let page = HostedPage(screen(edits: edits))
     let editor = try #require(editorView(in: page))
     let scroll: UIScrollView = editor
-    scroll.contentOffset.y = offset
+    // Nil: the page's very top, the back mark showing.
+    scroll.contentOffset.y = offset ?? -scroll.adjustedContentInset.top
     page.settle()
-    let location = offset == 0 ? 0 : try readersCharacter(in: editor)
+    let location = offset == nil ? 0 : try readersCharacter(in: editor)
     let line = {
       try rect(of: NSRange(location: location, length: 1), in: editor)
         .offsetBy(dx: 0, dy: -scroll.contentOffset.y)
     }
-    let kept = editor.keptLineStart
+    let kept = editor.keptLineStart(keepingTop: WritingPage.unscaledTop)
     let before = try line()
     #expect(abs(kept.x - before.minX) < 1)
-    let larger = try #require(BodySetting(base: 20, lineHeight: 28, tracking: 0))
-    page.show(screen(edits: edits, setting: larger))
+    let other = try #require(BodySetting(base: base, lineHeight: 28, tracking: 0))
+    page.show(screen(edits: edits, setting: other))
     page.settle()
-    let scale: CGFloat = 20.0 / 16
-    let drawn = kept.y + (before.minY - kept.y) * scale
+    let drawn = kept.y + (before.minY - kept.y) * CGFloat(base) / 16
     #expect(abs(drawn - (try line().minY)) < 1)
   }
 

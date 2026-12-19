@@ -257,7 +257,7 @@ struct WritingScreen: View {
   /// How far the page drawn at `drag`'s scale from its top leading corner moves so the start of
   /// the line that setting the size keeps stays where it is.
   private func shift(drawing drag: BodyDrag) -> CGSize {
-    let kept = editor.keptLineStart ?? .zero
+    let kept = editor.keptLineStart(keepingTop: WritingPage.unscaledTop) ?? .zero
     return CGSize(width: drag.shift(keeping: kept.x), height: drag.shift(keeping: kept.y))
   }
 
@@ -443,6 +443,10 @@ private struct GlassIconButton: View {
 /// hears how much of the title has scrolled above the page's top, from 0 to 1. The back mark takes
 /// no taps and is hidden from VoiceOver unless `backTakesTaps`.
 struct WritingPage: View {
+  /// How much of the page's top keeps its height at every size: the back mark's side. The space
+  /// below it grows with the size.
+  static let unscaledTop = TextButtonStyle.minimumSide
+
   let writing: Writing
   var found: FoundMentions?
   var edit: (_ change: (inout Writing) -> Void) -> Void = { _ in }
@@ -471,7 +475,7 @@ struct WritingPage: View {
         $0.recordings = text.recordings
       }
     } top: {
-      let side = TextButtonStyle.minimumSide
+      let side = Self.unscaledTop
       Button(action: back) {
         Image(systemName: "chevron.left")
           .font(.title3.weight(.medium))
