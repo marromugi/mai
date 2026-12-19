@@ -37,7 +37,7 @@ struct WritingView: View {
 /// up and the bottom row down under the keyboard, both fading, and a button over the page's bottom trailing corner closes it. In the mode the page stops scrolling and lifts off the desk
 /// above the typesetting bar, the typesetting gestures over it step `setting`, and a tap or the
 /// bar's check leaves the mode. A drag on the size draws the page larger or smaller, and sets the
-/// size once on release, the page faded out while its lines break anew. The bottom row's camera sets `takingPhoto`, which covers the
+/// size once on release, the page faded out while its lines break anew. A double tap on one of the bar's values sets it back to the default setting's. The bottom row's camera sets `takingPhoto`, which covers the
 /// page with `camera`'s screen until it takes a photo or is cancelled. Its microphone opens the
 /// recording sheet, and the recording kept goes into the body where the caret was, or at its end. A tap on a mention of one of
 /// `others` in the body calls `open` with it. When `startsTyping`, it opens with the caret in the
@@ -71,6 +71,7 @@ struct WritingScreen: View {
   @State private var sizing: BodyDrag?
   /// Whether the page is faded out, while a drag's size is set.
   @State private var pageFaded = false
+  @AppStorage(StoredBodySetting.key) private var defaultSetting = StoredBodySetting.standard
   @Environment(\.dismiss) private var dismiss
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.recordings) private var recordings
@@ -169,7 +170,7 @@ struct WritingScreen: View {
           },
           typesetting: typesetting, moving: moving,
           drawnSize: sizing.map { drawnSize($0, width: proxy.size.width) },
-          leaveTypesetting: leaveTypesetting)
+          resetTypesetting: reset, leaveTypesetting: leaveTypesetting)
         Group {
           if typesetting || !keyboardShown {
             row
@@ -284,6 +285,17 @@ struct WritingScreen: View {
     }
   }
 
+  /// Sets `adjustment` back to the default setting's, the size as a drag's is set. Not while a
+  /// gesture is on.
+  private func reset(_ adjustment: BodyAdjustment) {
+    guard moving == nil, sizing == nil else { return }
+    let standing = setting.taking(adjustment, from: defaultSetting.setting)
+    switch adjustment {
+    case .base: resize(standing)
+    case .lineHeight, .tracking: setting = standing
+    }
+  }
+
   private func leaveTypesetting() {
     withAnimation(reduceMotion ? nil : Self.leaveMode) {
       typesetting = false
@@ -354,7 +366,8 @@ private struct KeyboardFade: View {
 /// button on a glass circle at the trailing one, floating over the page above a bottom safe area
 /// `safeArea` high. The camera and the microphone are dimmed where there is none. While
 /// `typesetting`, the typesetting button's glass grows into the typesetting bar, with `moving`
-/// filled in and its size cell reading `drawnSize` while there is one, and the camera and
+/// filled in, its size cell reading `drawnSize` while there is one, and a double tap on a value
+/// calling `resetTypesetting` with it, and the camera and
 /// microphone's glass goes; the row keeps its height, and the bar
 /// runs up past its top.
 struct BottomRow: View {
@@ -368,6 +381,7 @@ struct BottomRow: View {
   var typesetting = false
   var moving: BodyAdjustment?
   var drawnSize: String?
+  var resetTypesetting: (BodyAdjustment) -> Void = { _ in }
   var leaveTypesetting: () -> Void = {}
   @EnvironmentTypeScale private var scale
   @Namespace private var glass
@@ -381,9 +395,12 @@ struct BottomRow: View {
             .hidden()
             .frame(maxWidth: .infinity)
             .overlay(alignment: .bottom) {
-              TypesettingControls(moving: moving, drawnSize: drawnSize, close: leaveTypesetting)
-                .glassEffect(.regular, in: .capsule)
-                .glassEffectID(GlassID.typesetting, in: glass)
+              TypesettingControls(
+                moving: moving, drawnSize: drawnSize, reset: resetTypesetting,
+                close: leaveTypesetting
+              )
+              .glassEffect(.regular, in: .capsule)
+              .glassEffectID(GlassID.typesetting, in: glass)
             }
         } else {
           HStack(spacing: 0) {
