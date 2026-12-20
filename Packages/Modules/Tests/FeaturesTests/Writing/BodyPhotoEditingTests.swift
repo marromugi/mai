@@ -133,6 +133,80 @@ struct BodyPhotoEditingTests {
     #expect(other.writing.photos == [])
   }
 
+  /// A photo copied with text is pasted over a selection that holds it: it stands again.
+  @Test func aPhotoIsPastedOverItself() throws {
+    let edited = Edited(written)
+    let page = HostedPage(edited.page)
+    let editor = try editor(in: page)
+    editor.ownPasteboard = UIPasteboard.withUniqueName()
+    defer { UIPasteboard.remove(withName: editor.pasteboard.name) }
+    editor.becomeFirstResponder()
+    editor.selectedRange = NSRange(location: 3, length: 2)
+    editor.copy(nil)
+    page.settle()
+    editor.selectedRange = NSRange(location: 3, length: 2)
+    editor.paste(nil)
+    #expect(edited.writing.body == written.body)
+    #expect(edited.writing.placedPhotos == [BodyPhoto(id: photo, location: 2)])
+  }
+
+  /// Two photos left out of one paste leave the text between and after them whole.
+  @Test func twoPhotosLeftOutLeaveTheirText() throws {
+    let edited = Edited(
+      Writing(
+        title: "朝", body: "\(mark)あ\(mark)い", photos: [photo, loose],
+        placedPhotos: [BodyPhoto(id: photo, location: 0), BodyPhoto(id: loose, location: 2)]))
+    let page = HostedPage(edited.page)
+    let editor = try editor(in: page)
+    editor.ownPasteboard = UIPasteboard.withUniqueName()
+    defer { UIPasteboard.remove(withName: editor.pasteboard.name) }
+    editor.becomeFirstResponder()
+    editor.selectedRange = NSRange(location: 2, length: 4)
+    editor.copy(nil)
+    page.settle()
+    editor.selectedRange = NSRange(location: 6, length: 0)
+    editor.paste(nil)
+    #expect(edited.writing.body == "\(mark)あ\(mark)いあい")
+    #expect(
+      edited.writing.placedPhotos == [
+        BodyPhoto(id: photo, location: 0), BodyPhoto(id: loose, location: 2),
+      ])
+  }
+
+  /// A photo put in at a place stands there, with the caret after it.
+  @Test func aPhotoIsPutInAtAPlace() throws {
+    let edited = Edited(written)
+    let editor = try editor(in: HostedPage(edited.page))
+    edited.handle.insertPhoto(loose, at: 3)
+    #expect(edited.writing.body == "\(mark)\(mark)声\(mark)")
+    #expect(
+      edited.writing.placedPhotos == [
+        BodyPhoto(id: loose, location: 1), BodyPhoto(id: photo, location: 3),
+      ])
+    #expect(edited.writing.recordings == [BodyRecording(id: voice, location: 0)])
+    #expect(editor.selectedRange == NSRange(location: 4, length: 0))
+  }
+
+  /// A place in the title is the body's start, and one past the end is the end.
+  @Test(arguments: [(0, 0), (99, 3)])
+  func aPlaceOutsideTheBodyIsBroughtIn(place: Int, lands: Int) throws {
+    let edited = Edited(written)
+    _ = try editor(in: HostedPage(edited.page))
+    edited.handle.insertPhoto(loose, at: place)
+    #expect(edited.writing.title == "朝")
+    #expect(edited.writing.placedPhotos.first { $0.id == loose }?.location == lands)
+  }
+
+  /// A writing that is its title alone gets a body for the photo.
+  @Test func aPhotoPutInUnderATitleAloneIsTheBody() throws {
+    let edited = Edited(Writing(title: "朝", body: "", photos: [loose]))
+    _ = try editor(in: HostedPage(edited.page))
+    edited.handle.insertPhoto(loose, at: nil)
+    #expect(edited.writing.title == "朝")
+    #expect(edited.writing.body == mark)
+    #expect(edited.writing.placedPhotos == [BodyPhoto(id: loose, location: 0)])
+  }
+
   private func editor(in page: HostedPage) throws -> PlaceholderTextView {
     try #require(page.textViews.first as? PlaceholderTextView)
   }
@@ -142,6 +216,7 @@ struct BodyPhotoEditingTests {
 @MainActor
 private final class Edited {
   var writing: Writing
+  let handle = EditorHandle()
 
   init(_ writing: Writing) {
     self.writing = writing
@@ -150,6 +225,6 @@ private final class Edited {
   var page: some View {
     WritingPage(
       writing: writing, edit: { $0(&self.writing) }, photos: [], width: 402,
-      editor: EditorHandle(), back: {}, titleCutOff: { _ in })
+      editor: handle, back: {}, titleCutOff: { _ in })
   }
 }
