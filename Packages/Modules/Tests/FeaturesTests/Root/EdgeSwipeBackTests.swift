@@ -80,7 +80,8 @@ struct EdgeSwipeBackTests {
     let stack = try shownStack()
     let swipe = try #require(stack.interactivePopGestureRecognizer)
     let decides = try #require(swipe.delegate)
-    #expect(decides.gestureRecognizer?(swipe, shouldBeRequiredToFailBy: UIPanGestureRecognizer()) == true)
+    #expect(
+      decides.gestureRecognizer?(swipe, shouldBeRequiredToFailBy: UIPanGestureRecognizer()) == true)
     #expect(
       decides.gestureRecognizer?(swipe, shouldBeRequiredToFailBy: UILongPressGestureRecognizer())
         == true)

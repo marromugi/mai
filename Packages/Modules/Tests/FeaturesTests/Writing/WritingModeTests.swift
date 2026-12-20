@@ -84,7 +84,8 @@ struct WritingModeTests {
   @Test(arguments: [true, false])
   func theKeyboardTakesTheHeaderAndBottomRowAway(_ keyboardUp: Bool) throws {
     let large = try #require(BodySetting(base: 24, lineHeight: 44, tracking: 200))
-    let page = HostedPage(screen(typesetting: false, setting: large).transaction { $0.animation = nil })
+    let page = HostedPage(
+      screen(typesetting: false, setting: large).transaction { $0.animation = nil })
     defer { postKeyboard(shown: false) }
     let scrollView = try #require(page.scrollViews.first)
     let end =
