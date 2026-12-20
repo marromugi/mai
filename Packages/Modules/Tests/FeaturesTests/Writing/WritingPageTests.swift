@@ -43,7 +43,7 @@ struct WritingPageTests {
         photos: [], setting: .constant(.standard),
         typesetting: .constant(false), takingPhoto: .constant(false),
         camera: .standIn(taking: nil),
-        photoTaken: { _ in }
+        photoTaken: { _ in nil }
       )
       .frame(width: 402, height: 874)
       .background(Color.palette(\.background))
@@ -336,7 +336,7 @@ private func assertPage(
       photos: [], setting: .constant(body),
       typesetting: .constant(typesetting), takingPhoto: .constant(false),
       camera: camera,
-      photoTaken: { _ in }
+      photoTaken: { _ in nil }
     )
     .frame(width: 402, height: 874)
     .background(Color(.systemBackground))

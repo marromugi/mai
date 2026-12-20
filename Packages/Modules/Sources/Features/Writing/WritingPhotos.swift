@@ -24,13 +24,16 @@ final class WritingPhotos {
     return found
   }
 
-  /// Keeps `image` in the store, then makes `edit` add it last to the writing with `id`.
+  /// Keeps `image` in the store, then makes `edit` add it last to the writing with `id`. The
+  /// photo's ID.
+  @discardableResult
   func add(
     _ image: UIImage, to id: Writing.ID,
     edit: (Writing.ID, (inout Writing) -> Void) -> Void
-  ) async throws(UnkeptPhoto) {
+  ) async throws(UnkeptPhoto) -> UUID {
     let photo = try await store.keep(image)
     edit(id) { $0.photos.append(photo) }
+    return photo
   }
 }
 

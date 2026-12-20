@@ -21,7 +21,7 @@ struct WritingModeTests {
         writing: Writing(title: "間合いの調整", body: Writing.sampleBody), others: [], open: { _ in },
         edit: { _ in },
         photos: [],
-        setting: .constant(.standard), camera: .standIn(taking: nil), photoTaken: { _ in }))
+        setting: .constant(.standard), camera: .standIn(taking: nil), photoTaken: { _ in nil }))
     let editor = try #require(page.scrollViews.first as? PlaceholderTextView)
     #expect(editor.takes(editor.panGestureRecognizer, at: .zero))
   }
@@ -115,7 +115,7 @@ private func screen(typesetting: Bool, setting: BodySetting = .standard) -> Writ
     typesetting: .constant(typesetting),
     takingPhoto: .constant(false),
     camera: .standIn(taking: nil),
-    photoTaken: { _ in })
+    photoTaken: { _ in nil })
 }
 
 /// Tells the screens that the keyboard is coming up or going down, as UIKit does.

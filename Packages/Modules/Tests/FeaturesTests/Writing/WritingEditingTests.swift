@@ -1222,7 +1222,7 @@ private func screen(
     typesetting: .constant(false),
     takingPhoto: .constant(false),
     camera: .standIn(taking: nil),
-    photoTaken: { _ in },
+    photoTaken: { _ in nil },
     dayTitle: dayTitle)
 }
 
@@ -1241,7 +1241,7 @@ private func mentioning(
   WritingScreen(
     writing: edits.writing, others: [nightDesk], open: open, edit: { edits.writing.apply($0) },
     photos: [], setting: .constant(setting), typesetting: .constant(false),
-    takingPhoto: .constant(false), camera: .standIn(taking: nil), photoTaken: { _ in })
+    takingPhoto: .constant(false), camera: .standIn(taking: nil), photoTaken: { _ in nil })
 }
 
 /// Where `range` of `view`'s text is drawn, in its own coordinates.

@@ -178,7 +178,8 @@ struct WritingRecordingTests {
     #expect(editor.canPerformAction(#selector(UITextView.paste(_:)), withSender: nil))
     let odd = CopiedText(
       text: "三行",
-      recordings: [BodyRecording(id: id, location: 1), BodyRecording(id: id, location: 99)])
+      recordings: [BodyRecording(id: id, location: 1), BodyRecording(id: id, location: 99)],
+      photos: [])
     editor.pasteboard.setData(try JSONEncoder().encode(odd), forPasteboardType: CopiedText.type)
     editor.selectedRange = NSRange(location: 6, length: 0)
     editor.paste(nil)

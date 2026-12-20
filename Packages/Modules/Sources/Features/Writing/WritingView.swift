@@ -17,7 +17,7 @@ struct WritingView: View {
   let photos: [PagePhoto]
   @Binding var setting: BodySetting
   let camera: Camera
-  let photoTaken: (UIImage) -> Void
+  let photoTaken: (UIImage) async -> UUID?
   var startsTyping = false
   var dayTitle: String?
   @State private var typesetting = false
@@ -53,7 +53,7 @@ struct WritingScreen: View {
   @Binding var typesetting: Bool
   @Binding var takingPhoto: Bool
   let camera: Camera
-  let photoTaken: (UIImage) -> Void
+  let photoTaken: (UIImage) async -> UUID?
   var startsTyping = false
   var dayTitle: String?
   @State private var titleCutOff: CGFloat = 0
@@ -61,7 +61,6 @@ struct WritingScreen: View {
   @State private var recording: RecordingSession?
   /// Where the photo being taken goes in the text, and whether one is awaited.
   @State private var photoPlace: Int?
-  @State private var awaitsPhoto = false
   @State private var editor = EditorHandle()
   /// Found once per body and set of others, not at every update: the scroll updates the screen
   /// each frame. While the body changes, found once it rests for `FoundMentions.rest`.
@@ -227,12 +226,13 @@ struct WritingScreen: View {
       camera.screen(
         { photo in
           takingPhoto = false
-          photoTaken(photo)
+          let place = photoPlace
+          Task {
+            guard let taken = await photoTaken(photo) else { return }
+            editor.insertPhoto(taken, at: place)
+          }
         },
-        {
-          takingPhoto = false
-          awaitsPhoto = false
-        })
+        { takingPhoto = false })
     }
     .sheet(item: $recording) { session in
       RecordingSheet(session: session) { recording = nil }
@@ -251,11 +251,6 @@ struct WritingScreen: View {
         }
       }
     }
-    .onChange(of: writing.photos) { before, kept in
-      guard awaitsPhoto, let taken = kept.first(where: { !before.contains($0) }) else { return }
-      awaitsPhoto = false
-      editor.insertPhoto(taken, at: photoPlace)
-    }
     .onChange(of: writing.recordings) { _, standing in
       recordings?.playback.stop(unlessIn: standing)
     }
@@ -273,7 +268,6 @@ struct WritingScreen: View {
   private func takePhoto() {
     recordings?.playback.stop()
     photoPlace = editor.caret
-    awaitsPhoto = true
     takingPhoto = true
   }
 
@@ -554,25 +548,18 @@ struct WritingPage: View {
 
   var body: some View {
     let area = scale.typeArea(width: width)
-    // The editor holds the photos standing in the body among its recordings, told apart by ID.
-    let standing = writing.placedPhotos.map { BodyRecording(id: $0.id, location: $0.location) }
     let text = WritingText(
       title: writing.title, body: writing.body, links: writing.links,
-      recordings: (writing.recordings + standing).sorted { $0.location < $1.location })
-    let photoIDs = Set(writing.photos)
+      recordings: writing.bodyObjects)
     WritingEditor(
       writing: text, found: found, scrolls: scrolls, bottomMargin: EdgeFade.height(scale),
-      titleCutOff: titleCutOff, handle: editor, photoIDs: photoIDs, dayTitle: dayTitle
+      titleCutOff: titleCutOff, handle: editor, photoIDs: Set(writing.photos), dayTitle: dayTitle
     ) { text in
       edit {
         $0.title = text.title
         $0.body = text.body
         $0.links = text.links
-        let photos = Set($0.photos)
-        $0.recordings = text.recordings.filter { !photos.contains($0.id) }
-        $0.placedPhotos = text.recordings.filter { photos.contains($0.id) }
-          .map { BodyPhoto(id: $0.id, location: $0.location) }
-          .fitted(to: text.body, among: $0.photos, beside: $0.recordings)
+        $0.setBodyObjects(text.recordings)
       }
     } top: {
       let side = Self.unscaledTop
@@ -591,8 +578,8 @@ struct WritingPage: View {
       .padding(.bottom, scale.space(.l))
       .frame(maxWidth: .infinity, alignment: .leading)
     } bottom: {
-      let placed = Set(writing.placedPhotos.map(\.id))
-      let loose = photos.filter { !placed.contains($0.id) }
+      let unplaced = Set(writing.loosePhotos)
+      let loose = photos.filter { unplaced.contains($0.id) }
       VStack(spacing: 0) {
         if !loose.isEmpty {
           InlinePhotoRow(photos: loose)
@@ -741,6 +728,6 @@ extension OpenURLAction {
     WritingView(
       writing: Writing(title: "間合いの調整", body: Writing.sampleBody), others: [],
       open: { _ in }, edit: { _ in }, photos: [],
-      setting: $setting, camera: .device, photoTaken: { _ in })
+      setting: $setting, camera: .device, photoTaken: { _ in nil })
   }
 }

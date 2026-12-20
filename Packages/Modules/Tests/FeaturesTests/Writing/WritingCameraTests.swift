@@ -16,7 +16,8 @@ struct WritingCameraTests {
     var taken: [UIImage] = []
     let page = HostedPage(
       screen(takingPhoto, camera: .standIn(taking: photo) { shown += 1 }) { taken.append($0) })
-    try await page.settle { !takingPhoto.on }
+    // The handler is awaited in a task of its own, which a busy run starts late.
+    try await page.settle(within: 30) { !takingPhoto.on && !taken.isEmpty }
     #expect(shown == 1)
     #expect(taken.count == 1)
     #expect(taken.first === photo)
@@ -57,5 +58,8 @@ private func screen(
       takingPhoto.on = $0
     },
     camera: camera,
-    photoTaken: photoTaken)
+    photoTaken: {
+      photoTaken($0)
+      return nil
+    })
 }

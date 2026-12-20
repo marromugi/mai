@@ -51,3 +51,28 @@ nonisolated extension KeyedDecodingContainer {
       .fitted(to: body, among: photos, beside: recordings)
   }
 }
+
+extension Writing {
+  /// Its recordings and the photos standing in its body together, in the body's order, as the
+  /// editor holds them: a photo is told from a recording by its ID being one of `photos`.
+  nonisolated var bodyObjects: [BodyRecording] {
+    (recordings + placedPhotos.map { BodyRecording(id: $0.id, location: $0.location) })
+      .sorted { $0.location < $1.location }
+  }
+
+  /// Takes `objects`, the editor's for `body`, as its recordings and its photos' places: those
+  /// with the ID of one of `photos` are places, fitted, and the rest recordings.
+  nonisolated mutating func setBodyObjects(_ objects: [BodyRecording]) {
+    let photos = Set(photos)
+    recordings = objects.filter { !photos.contains($0.id) }
+    placedPhotos = objects.filter { photos.contains($0.id) }
+      .map { BodyPhoto(id: $0.id, location: $0.location) }
+      .fitted(to: body, among: self.photos, beside: recordings)
+  }
+
+  /// Those of `photos` that stand nowhere in the body, in their order.
+  nonisolated var loosePhotos: [UUID] {
+    let placed = Set(placedPhotos.map(\.id))
+    return photos.filter { !placed.contains($0) }
+  }
+}

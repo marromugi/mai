@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// The recording with `id` where it stands in the editor's text: a view across the line, `height`
-/// tall.
+/// The recording or photo with `id` where it stands in the editor's text: a view in the line,
+/// `height` tall.
 nonisolated final class RecordingAttachment: NSTextAttachment {
   let id: UUID
   let height: CGFloat

@@ -37,6 +37,51 @@ struct BodyPhotoTests {
     #expect(
       [BodyPhoto(id: first, location: 3), BodyPhoto(id: first, location: 1)]
         .fitted(to: body, among: [first], beside: []) == [BodyPhoto(id: first, location: 1)])
+    // Two photos at one place: one stands there.
+    #expect(
+      [BodyPhoto(id: first, location: 1), BodyPhoto(id: second, location: 1)]
+        .fitted(to: body, among: [first, second], beside: []).count == 1)
+    // A photo whose only place is a recording's stands nowhere.
+    #expect(
+      [BodyPhoto(id: second, location: 5)]
+        .fitted(to: body, among: [second], beside: recordings) == [])
+  }
+
+  /// The editor's objects are the recordings and the places together in the body's order, and
+  /// taking them back files each by whether its ID is a photo's, a photo once.
+  @Test func theEditorsObjectsAreFiledByWhatTheyAre() {
+    let voice = UUID(sample: 9)
+    var written = Writing(
+      title: "題", body: "\(mark)声\(mark)", recordings: [BodyRecording(id: voice, location: 2)],
+      photos: [first, second], placedPhotos: [BodyPhoto(id: first, location: 0)])
+    #expect(
+      written.bodyObjects == [
+        BodyRecording(id: first, location: 0), BodyRecording(id: voice, location: 2),
+      ])
+    #expect(written.loosePhotos == [second])
+
+    written.body = "\(mark)\(mark)声\(mark)\(mark)"
+    written.setBodyObjects([
+      BodyRecording(id: voice, location: 0), BodyRecording(id: second, location: 1),
+      BodyRecording(id: first, location: 3), BodyRecording(id: second, location: 4),
+    ])
+    #expect(written.recordings == [BodyRecording(id: voice, location: 0)])
+    #expect(
+      written.placedPhotos == [
+        BodyPhoto(id: second, location: 1), BodyPhoto(id: first, location: 3),
+      ])
+    #expect(written.loosePhotos == [])
+  }
+
+  /// Two writings that differ only in where a photo stands are not equal.
+  @Test func writingsDifferByAPhotosPlace() {
+    let written = Writing(
+      title: "題", body: "\(mark)\(mark)", photos: [first],
+      placedPhotos: [BodyPhoto(id: first, location: 0)],
+      updated: Date(timeIntervalSinceReferenceDate: 1_000))
+    var moved = written
+    moved.placedPhotos = [BodyPhoto(id: first, location: 1)]
+    #expect(written != moved)
   }
 
   /// A writing saved with places reads them back; one saved before there were any, or with places
@@ -66,9 +111,15 @@ struct BodyPhotoTests {
     #expect(
       try saved(#","placedPhotos":[{"id":"\#(first.uuidString)","location":1}]"#).placedPhotos
         == [BodyPhoto(id: first, location: 1)])
+    // A place that doesn't fit the body is dropped on reading.
     #expect(
-      try saved(#","placedPhotos":[{"id":"\#(first.uuidString)","location":0}]"#).body
-        == "写\(mark)真")
+      try saved(#","placedPhotos":[{"id":"\#(first.uuidString)","location":0}]"#).placedPhotos
+        == [])
+    // A place that can't be read leaves the others.
+    #expect(
+      try saved(
+        #","placedPhotos":[{"id":"x","location":1},{"id":"\#(first.uuidString)","location":1}]"#
+      ).placedPhotos == [BodyPhoto(id: first, location: 1)])
   }
 
   /// What is sealed for sync holds the places only when there are any, so a writing without them

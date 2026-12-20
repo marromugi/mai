@@ -135,13 +135,6 @@ struct MentionStrokesView: View {
   }
 }
 
-extension URL {
-  /// A number that is the same for the same address on every run.
-  nonisolated var seed: UInt64 {
-    absoluteString.utf8.reduce(0xcbf2_9ce4_8422_2325) { ($0 ^ UInt64($1)) &* 0x0100_0000_01b3 }
-  }
-}
-
 /// A photo as a small print `height` tall: a white frame with round corners and a shadow.
 struct FramedPrint: View {
   let image: UIImage?
@@ -365,20 +358,24 @@ struct PhotoPreview: View {
   }
 }
 
-/// The photos that stand nowhere in the body, as prints in a row a line of the body tall.
-/// A tap on one opens it.
+/// The photos that stand nowhere in the body, as prints in a row a line of the body tall, which
+/// scrolls sideways when they are wider than it. A tap on one opens it.
 struct InlinePhotoRow: View {
   let photos: [PagePhoto]
   @EnvironmentTypeScale private var scale
 
   var body: some View {
     let height = scale.lineHeight(.body) * 0.8 - 2
-    HStack(spacing: scale.chars(0.5, of: .body)) {
-      ForEach(photos) { photo in
-        PrintButton(id: photo.id, image: photo.thumbnail, height: height)
+    ScrollView(.horizontal) {
+      HStack(spacing: scale.chars(0.5, of: .body)) {
+        ForEach(photos) { photo in
+          PrintButton(id: photo.id, image: photo.thumbnail, height: height)
+        }
       }
+      .frame(height: scale.lineHeight(.body))
     }
+    .scrollIndicators(.hidden)
+    .scrollClipDisabled()
     .frame(maxWidth: .infinity, alignment: .leading)
-    .frame(height: scale.lineHeight(.body))
   }
 }

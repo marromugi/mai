@@ -887,7 +887,7 @@ extension PlaceholderTextView: @preconcurrency NSTextStorageDelegate {
 /// `open`.
 final class PlaceholderTextView: UITextView {
   var open: (URL) -> Void = { _ in }
-  /// The player of the recording with an ID, in the environment last shown.
+  /// The view of the recording or photo with an ID, in the environment last shown.
   var player: (UUID) -> AnyView = { _ in AnyView(EmptyView()) }
   /// The IDs among the body's recordings that are photos.
   var photoIDs: Set<UUID> = []
@@ -898,7 +898,7 @@ final class PlaceholderTextView: UITextView {
   /// changes.
   var laidOut: () -> Void = {}
 
-  /// The marker's strokes behind the mentions, drawn in a view under the text.
+  /// The dots over the mentions, drawn in a view of their own.
   private let mentionStrokes = MentionStrokes()
   private lazy var mentionLayer: UIView = {
     let model = mentionStrokes

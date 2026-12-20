@@ -27,7 +27,7 @@ struct RecordingSheet: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
           ToolbarItem(placement: .cancellationAction) {
-            Button("キャンセル") {
+            Button("キャンセル", systemImage: "xmark") {
               if hasSound { confirmingDiscard = true } else { discard() }
             }
             .confirmationDialog(
@@ -38,7 +38,7 @@ struct RecordingSheet: View {
             }
           }
           ToolbarItem(placement: .confirmationAction) {
-            Button("完了") { Task { await session.finish() } }
+            Button("完了", systemImage: "checkmark") { Task { await session.finish() } }
               .disabled(!isRecording)
           }
         }

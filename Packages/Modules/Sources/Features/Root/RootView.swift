@@ -85,7 +85,7 @@ public struct RootView: View {
           photoTaken: { image in
             // Kept from now, so leaving before the photo is stored doesn't drop the writing.
             library.keep(id)
-            Task { await add(image, to: id) }
+            return await add(image, to: id)
           },
           // A binding, read as the page is drawn: the stack keeps this closure from before
           // `create` set it.
@@ -145,13 +145,15 @@ public struct RootView: View {
     sync?.edited()
   }
 
-  /// Keeps `image` in the photo store, then adds it to the writing with `id`.
-  private func add(_ image: UIImage, to id: Writing.ID) async {
+  /// Keeps `image` in the photo store, then adds it to the writing with `id`. The photo's ID, or
+  /// nil when it wasn't kept.
+  private func add(_ image: UIImage, to id: Writing.ID) async -> UUID? {
     do {
-      try await photos.add(image, to: id, edit: edit)
+      return try await photos.add(image, to: id, edit: edit)
     } catch {
       photoLogger.error("A photo taken wasn't kept: \(error.reason)")
       unsaved = .photo(error)
+      return nil
     }
   }
 }
@@ -166,7 +168,7 @@ struct OpenWriting: View {
   @Binding var setting: BodySetting
   let open: (Writing) -> Void
   let edit: (Writing.ID, (inout Writing) -> Void) -> Void
-  let photoTaken: (UIImage) -> Void
+  let photoTaken: (UIImage) async -> UUID?
   var started: Binding<StartedWriting?> = .constant(nil)
 
   var body: some View {
