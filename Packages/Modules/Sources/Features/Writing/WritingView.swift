@@ -19,6 +19,7 @@ struct WritingView: View {
   let camera: Camera
   let photoTaken: (UIImage) -> Void
   var startsTyping = false
+  var dayTitle: String?
   @State private var typesetting = false
   @State private var takingPhoto = false
 
@@ -27,7 +28,7 @@ struct WritingView: View {
       writing: writing, others: others, open: open, edit: edit, photos: photos,
       setting: $setting, typesetting: $typesetting,
       takingPhoto: $takingPhoto, camera: camera, photoTaken: photoTaken,
-      startsTyping: startsTyping)
+      startsTyping: startsTyping, dayTitle: dayTitle)
   }
 }
 
@@ -41,7 +42,7 @@ struct WritingView: View {
 /// page with `camera`'s screen until it takes a photo or is cancelled. Its microphone opens the
 /// recording sheet, and the recording kept goes into the body where the caret was, or at its end. A tap on a mention of one of
 /// `others` in the body calls `open` with it. When `startsTyping`, it opens with the caret in the
-/// title and the keyboard up.
+/// title and the keyboard up. A `dayTitle` is offered as the title, as `WritingEditor` offers it.
 struct WritingScreen: View {
   let writing: Writing
   let others: [Writing]
@@ -54,6 +55,7 @@ struct WritingScreen: View {
   let camera: Camera
   let photoTaken: (UIImage) -> Void
   var startsTyping = false
+  var dayTitle: String?
   @State private var titleCutOff: CGFloat = 0
   @State private var keyboardShown = false
   @State private var recording: RecordingSession?
@@ -84,7 +86,7 @@ struct WritingScreen: View {
     GeometryReader { proxy in
       WritingPage(
         writing: writing, found: found, edit: edit, photos: photos,
-        width: proxy.size.width, scrolls: !typesetting, editor: editor,
+        width: proxy.size.width, scrolls: !typesetting, editor: editor, dayTitle: dayTitle,
         back: { dismiss() }, backTakesTaps: !keyboardShown, titleCutOff: { titleCutOff = $0 }
       )
       // Drawn at the drag's size from the page's own top, under the status bar, keeping in place
@@ -544,6 +546,7 @@ struct WritingPage: View {
   let width: CGFloat
   var scrolls = true
   var editor: EditorHandle?
+  var dayTitle: String?
   let back: () -> Void
   var backTakesTaps = true
   let titleCutOff: (CGFloat) -> Void
@@ -559,7 +562,7 @@ struct WritingPage: View {
     let photoIDs = Set(writing.photos)
     WritingEditor(
       writing: text, found: found, scrolls: scrolls, bottomMargin: EdgeFade.height(scale),
-      titleCutOff: titleCutOff, handle: editor, photoIDs: photoIDs
+      titleCutOff: titleCutOff, handle: editor, photoIDs: photoIDs, dayTitle: dayTitle
     ) { text in
       edit {
         $0.title = text.title
