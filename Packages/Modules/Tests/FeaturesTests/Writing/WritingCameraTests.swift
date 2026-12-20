@@ -24,6 +24,31 @@ struct WritingCameraTests {
     #expect(!takingPhoto.on)
   }
 
+  /// The photo the handler kept goes into the body, at its end when there was no caret.
+  @Test func thePhotoKeptGoesIntoTheBody() async throws {
+    let kept = UUID(sample: 1)
+    let takingPhoto = Flag()
+    var written = Writing(title: "朝", body: "本文")
+    let page = HostedPage(
+      WritingScreen(
+        writing: written, others: [], open: { _ in }, edit: { $0(&written) }, photos: [],
+        setting: .constant(.standard), typesetting: .constant(false),
+        takingPhoto: Binding {
+          takingPhoto.on
+        } set: {
+          takingPhoto.on = $0
+        },
+        camera: .standIn(taking: Camera.photo(.red)) {},
+        photoTaken: { _ in
+          written.photos.append(kept)
+          return kept
+        }))
+    try await page.settle(within: 30) { !written.placedPhotos.isEmpty }
+    #expect(written.body == "本文\(BodyRecording.character)")
+    #expect(written.placedPhotos == [BodyPhoto(id: kept, location: 2)])
+    #expect(written.recordings == [])
+  }
+
   /// Cancelled, the camera hands nothing on, and the page closes it.
   @Test func aCancelledCameraHandsNothingOn() async throws {
     let takingPhoto = Flag()

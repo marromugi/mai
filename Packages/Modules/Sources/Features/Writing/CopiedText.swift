@@ -10,6 +10,20 @@ nonisolated struct CopiedText: Codable, Equatable {
 
   /// What it is called on the pasteboard.
   static let type = "com.marromugi.mai.text-with-recordings"
+
+  init(text: String, recordings: [BodyRecording], photos: Set<UUID>) {
+    self.text = text
+    self.recordings = recordings
+    self.photos = photos
+  }
+
+  /// What was copied before photos were told apart has none.
+  init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    text = try container.decode(String.self, forKey: .text)
+    recordings = try container.decode([BodyRecording].self, forKey: .recordings)
+    photos = try container.decodeIfPresent(Set<UUID>.self, forKey: .photos) ?? []
+  }
 }
 
 extension PlaceholderTextView {

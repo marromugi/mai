@@ -79,6 +79,38 @@ struct BodyPhotoEditingTests {
     #expect(edited.writing.placedPhotos == [BodyPhoto(id: photo, location: 3)])
   }
 
+  /// A photo copied alone and left out pastes nothing, and the text selected stays.
+  @Test func aPhotoLeftOutLeavesTheSelection() throws {
+    let edited = Edited(written)
+    let page = HostedPage(edited.page)
+    let editor = try editor(in: page)
+    editor.ownPasteboard = UIPasteboard.withUniqueName()
+    defer { UIPasteboard.remove(withName: editor.pasteboard.name) }
+    editor.becomeFirstResponder()
+    editor.selectedRange = NSRange(location: 4, length: 1)
+    editor.copy(nil)
+    page.settle()
+    editor.selectedRange = NSRange(location: 3, length: 1)
+    editor.paste(nil)
+    #expect(editor.text == "朝\n\(mark)声\(mark)")
+    #expect(edited.writing.body == written.body)
+  }
+
+  /// What a build before photos were told apart copied is still pasted with its recordings.
+  @Test func whatAnEarlierBuildCopiedIsPasted() throws {
+    let edited = Edited(written)
+    let page = HostedPage(edited.page)
+    let editor = try editor(in: page)
+    editor.ownPasteboard = UIPasteboard.withUniqueName()
+    defer { UIPasteboard.remove(withName: editor.pasteboard.name) }
+    let earlier = #"{"text":"\#(mark)","recordings":[{"id":"\#(voice.uuidString)","location":0}]}"#
+    editor.pasteboard.setData(Data(earlier.utf8), forPasteboardType: CopiedText.type)
+    editor.becomeFirstResponder()
+    editor.selectedRange = NSRange(location: 3, length: 0)
+    editor.paste(nil)
+    #expect(edited.writing.recordings.map(\.id) == [voice, voice])
+  }
+
   /// A photo copied is not pasted into a writing it isn't one of.
   @Test func aPhotoIsNotPastedIntoAnotherWriting() throws {
     let from = try editor(in: HostedPage(Edited(written).page))

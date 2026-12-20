@@ -59,7 +59,7 @@ struct WritingScreen: View {
   @State private var titleCutOff: CGFloat = 0
   @State private var keyboardShown = false
   @State private var recording: RecordingSession?
-  /// Where the photo being taken goes in the text, and whether one is awaited.
+  /// Where the photo being taken goes in the text.
   @State private var photoPlace: Int?
   @State private var editor = EditorHandle()
   /// Found once per body and set of others, not at every update: the scroll updates the screen

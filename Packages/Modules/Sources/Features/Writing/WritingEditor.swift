@@ -986,6 +986,8 @@ final class PlaceholderTextView: UITextView {
       super.paste(sender)
       return
     }
+    // A photo alone, left out: nothing is pasted, and the selection stays.
+    guard copied.length > 0 else { return }
     _ = pasteDelegate?.textPasteConfigurationSupporting?(self, performPasteOf: copied, to: range)
   }
 
