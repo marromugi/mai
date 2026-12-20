@@ -35,4 +35,23 @@ extension TypeScale {
     ])
     return UIFont(descriptor: descriptor, size: size(role))
   }
+
+  /// `role`'s size in the medium face of the first of `families`, falling back through the rest.
+  func mediumFont(_ role: TextRole, in families: [FontFamily]) -> UIFont {
+    BundledFonts.register()
+    let fonts = families.map { family in
+      guard let font = family.mediumFont(size: size(role)) else {
+        fatalError("\(family.name) is set in before its files are registered.")
+      }
+      return font
+    }
+    guard let first = fonts.first else {
+      preconditionFailure("A font is made from at least one family.")
+    }
+    guard fonts.count > 1 else { return first }
+    let descriptor = first.fontDescriptor.addingAttributes([
+      .cascadeList: fonts.dropFirst().map(\.fontDescriptor)
+    ])
+    return UIFont(descriptor: descriptor, size: size(role))
+  }
 }

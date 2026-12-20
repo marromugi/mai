@@ -57,6 +57,9 @@ struct WritingScreen: View {
   @State private var titleCutOff: CGFloat = 0
   @State private var keyboardShown = false
   @State private var recording: RecordingSession?
+  /// Where the photo being taken goes in the text, and whether one is awaited.
+  @State private var photoPlace: Int?
+  @State private var awaitsPhoto = false
   @State private var editor = EditorHandle()
   /// Found once per body and set of others, not at every update: the scroll updates the screen
   /// each frame. While the body changes, found once it rests for `FoundMentions.rest`.
@@ -159,10 +162,7 @@ struct WritingScreen: View {
           width: proxy.size.width, safeArea: proxy.safeAreaInsets.bottom,
           cameraAvailable: camera.isAvailable,
           microphoneAvailable: recordings != nil,
-          takePhoto: {
-            recordings?.playback.stop()
-            takingPhoto = true
-          },
+          takePhoto: takePhoto,
           record: record,
           adjustTypesetting: {
             closeKeyboard()
@@ -171,12 +171,20 @@ struct WritingScreen: View {
           typesetting: typesetting, moving: moving,
           drawnSize: sizing.map { drawnSize($0, width: proxy.size.width) },
           resetTypesetting: reset, leaveTypesetting: leaveTypesetting)
+        let playing = typesetting ? nil : recordings?.playback.current
         Group {
           if typesetting || !keyboardShown {
-            row
-              .transition(.move(edge: .bottom).combined(with: .opacity))
+            VStack(spacing: 10) {
+              if let recordings, let playing {
+                PlaybackBar(recordings: recordings, id: playing, width: proxy.size.width)
+                  .transition(.move(edge: .bottom).combined(with: .opacity))
+              }
+              row
+            }
+            .transition(.move(edge: .bottom).combined(with: .opacity))
           }
         }
+        .animation(reduceMotion ? nil : .snappy, value: playing)
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { rowHeight = $0 }
       }
       // The keyboard comes up over the page, which the editor keeps the text clear of: resized under
@@ -195,7 +203,17 @@ struct WritingScreen: View {
             .transition(.opacity)
         }
       }
+      .overlay(alignment: .bottomLeading) {
+        if keyboardShown {
+          KeyboardTools(
+            width: proxy.size.width, cameraAvailable: camera.isAvailable,
+            microphoneAvailable: recordings != nil, takePhoto: takePhoto, record: record
+          )
+          .transition(.opacity)
+        }
+      }
     }
+    .background { GrainedGradient().ignoresSafeArea() }
     .background(Color.palette(\.surface), ignoresSafeAreaEdges: .all)
     .onReceive(keyboard(UIResponder.keyboardWillShowNotification)) { _ in
       withAnimation(.easeOut(duration: 0.2)) { keyboardShown = true }
@@ -209,7 +227,10 @@ struct WritingScreen: View {
           takingPhoto = false
           photoTaken(photo)
         },
-        { takingPhoto = false })
+        {
+          takingPhoto = false
+          awaitsPhoto = false
+        })
     }
     .sheet(item: $recording) { session in
       RecordingSheet(session: session) { recording = nil }
@@ -228,6 +249,11 @@ struct WritingScreen: View {
         }
       }
     }
+    .onChange(of: writing.photos) { before, kept in
+      guard awaitsPhoto, let taken = kept.first(where: { !before.contains($0) }) else { return }
+      awaitsPhoto = false
+      editor.insertPhoto(taken, at: photoPlace)
+    }
     .onChange(of: writing.recordings) { _, standing in
       recordings?.playback.stop(unlessIn: standing)
     }
@@ -238,6 +264,15 @@ struct WritingScreen: View {
 
   private func keyboard(_ name: Notification.Name) -> NotificationCenter.Publisher {
     NotificationCenter.default.publisher(for: name)
+  }
+
+  /// Opens the camera; the photo it takes goes into the body where the caret is now, or at its
+  /// end.
+  private func takePhoto() {
+    recordings?.playback.stop()
+    photoPlace = editor.caret
+    awaitsPhoto = true
+    takingPhoto = true
   }
 
   private func record() {
@@ -344,6 +379,44 @@ private struct CloseKeyboardButton: View {
     .accessibilityLabel("キーボードを閉じる")
     .padding(.trailing, FloatingGlass.sidePadding(width: width, scale: scale))
     .padding(.bottom, scale.space(.s))
+  }
+}
+
+/// The camera and the microphone on one glass capsule over the keyboard's top, at the
+/// leading margin of a screen `width` wide.
+private struct KeyboardTools: View {
+  let width: CGFloat
+  let cameraAvailable: Bool
+  let microphoneAvailable: Bool
+  let takePhoto: () -> Void
+  let record: () -> Void
+  @EnvironmentTypeScale private var scale
+
+  var body: some View {
+    HStack(spacing: 0) {
+      button("camera", label: "写真を撮る", action: takePhoto)
+        .disabled(!cameraAvailable)
+      button("microphone", label: "録音する", action: record)
+        .disabled(!microphoneAvailable)
+    }
+    .padding(.horizontal, 4)
+    .glassEffect(.regular.interactive(), in: .capsule)
+    .padding(.leading, FloatingGlass.sidePadding(width: width, scale: scale))
+    .padding(.bottom, scale.space(.s))
+  }
+
+  private func button(
+    _ icon: String, label: LocalizedStringKey, action: @escaping () -> Void
+  ) -> some View {
+    Button(action: action) {
+      Image(icon, bundle: .module)
+        .resizable()
+        .frame(width: 24, height: 24)
+        .frame(width: TextButtonStyle.minimumSide, height: TextButtonStyle.minimumSide)
+        .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(label)
   }
 }
 
@@ -454,9 +527,9 @@ private struct GlassIconButton: View {
 }
 
 /// The page laid out across a screen `width` wide, scrolling while `scrolls`: the back mark, then
-/// the title, the body with the mentions `found` in it linked, and the photos after its last
-/// paragraph, piled as one stack, on the type area, with a fade's height of room below them at the
-/// page's end, where the caret stops too. The title and body are one editor, and each change goes to `edit`. `titleCutOff`
+/// the title, the body with the mentions `found` in it linked, and the photos placed nowhere in
+/// the body after its last paragraph, as a row of prints, on the type area, with a fade's height
+/// of room below them at the page's end, where the caret stops too. The title and body are one editor, and each change goes to `edit`. `titleCutOff`
 /// hears how much of the title has scrolled above the page's top, from 0 to 1. The back mark takes
 /// no taps and is hidden from VoiceOver unless `backTakesTaps`.
 struct WritingPage: View {
@@ -478,18 +551,25 @@ struct WritingPage: View {
 
   var body: some View {
     let area = scale.typeArea(width: width)
+    // The editor holds the photos standing in the body among its recordings, told apart by ID.
+    let standing = writing.placedPhotos.map { BodyRecording(id: $0.id, location: $0.location) }
     let text = WritingText(
       title: writing.title, body: writing.body, links: writing.links,
-      recordings: writing.recordings)
+      recordings: (writing.recordings + standing).sorted { $0.location < $1.location })
+    let photoIDs = Set(writing.photos)
     WritingEditor(
       writing: text, found: found, scrolls: scrolls, bottomMargin: EdgeFade.height(scale),
-      titleCutOff: titleCutOff, handle: editor
+      titleCutOff: titleCutOff, handle: editor, photoIDs: photoIDs
     ) { text in
       edit {
         $0.title = text.title
         $0.body = text.body
         $0.links = text.links
-        $0.recordings = text.recordings
+        let photos = Set($0.photos)
+        $0.recordings = text.recordings.filter { !photos.contains($0.id) }
+        $0.placedPhotos = text.recordings.filter { photos.contains($0.id) }
+          .map { BodyPhoto(id: $0.id, location: $0.location) }
+          .fitted(to: text.body, among: $0.photos, beside: $0.recordings)
       }
     } top: {
       let side = Self.unscaledTop
@@ -508,12 +588,15 @@ struct WritingPage: View {
       .padding(.bottom, scale.space(.l))
       .frame(maxWidth: .infinity, alignment: .leading)
     } bottom: {
+      let placed = Set(writing.placedPhotos.map(\.id))
+      let loose = photos.filter { !placed.contains($0.id) }
       VStack(spacing: 0) {
-        if !photos.isEmpty {
-          PhotoStack(photos: photos, lineLength: area.lineLength)
+        if !loose.isEmpty {
+          InlinePhotoRow(photos: loose)
         }
       }
       .frame(width: area.lineLength)
+      .background { PhotoOpener(photos: photos) }
       .padding(.bottom, scale.space(.xl))
     }
   }

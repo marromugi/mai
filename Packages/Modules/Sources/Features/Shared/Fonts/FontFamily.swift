@@ -47,6 +47,10 @@ nonisolated struct FontFamily: Hashable, Identifiable, Sendable {
         name: "SourceHanSansJP-Bold.otf",
         sha256: "3a2722f94c97a53b172579a10ef8fc34b3fa8a6bb4f7947a2ec709ab647fb755",
         size: 4_665_748),
+      FontFile(
+        name: "SourceHanSansJP-Medium.otf",
+        sha256: "3a6cf35218cfdda826e98bb34412b4a7ab2f34cabdb2687c73513d7fdf8f0e79",
+        size: 4_549_492),
     ],
     isBundled: true)
 
@@ -138,7 +142,7 @@ nonisolated struct FontFamily: Hashable, Identifiable, Sendable {
     switch role {
     case .body, .meta, .caption:
       return UIFont(name: regular, size: size)
-    case .display, .heading, .title:
+    case .display, .heading, .title, .listTitle:
       switch bold {
       case .face(let name):
         return UIFont(name: name, size: size)
@@ -151,6 +155,24 @@ nonisolated struct FontFamily: Hashable, Identifiable, Sendable {
         ])
         return UIFont(descriptor: descriptor, size: size)
       }
+    }
+  }
+
+  /// Its medium face at `size`: the `wght` axis at 500, or a face named Medium beside the regular
+  /// one, or else the regular face. Nil while its files aren't registered.
+  func mediumFont(size: CGFloat) -> UIFont? {
+    guard let font = UIFont(name: regular, size: size) else { return nil }
+    switch bold {
+    case .face:
+      return UIFont(name: regular.replacingOccurrences(of: "-Regular", with: "-Medium"), size: size)
+        ?? font
+    case .weight:
+      let descriptor = font.fontDescriptor.addingAttributes([
+        UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [
+          Self.weightAxis: 500
+        ]
+      ])
+      return UIFont(descriptor: descriptor, size: size)
     }
   }
 

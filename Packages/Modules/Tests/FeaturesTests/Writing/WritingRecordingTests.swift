@@ -1,4 +1,3 @@
-import SnapshotTesting
 import SwiftUI
 import Testing
 import Typesetting
@@ -10,7 +9,7 @@ import UIKit
 struct WritingRecordingTests {
   private let mark = BodyRecording.character
   private let id = UUID()
-  /// The recording in the snapshots.
+  /// Another recording.
   private let shown = UUID(sample: 1)
 
   /// A recording put in stands on a line of its own in the body, the caret on the line after it.
@@ -300,8 +299,9 @@ struct WritingRecordingTests {
       editor.delegate?.textView?(editor, shouldChangeTextIn: whole, replacementText: "") == true)
   }
 
-  /// The player is laid out across the line, as tall as it asks, and loses its place to no text.
-  @Test func thePlayerIsAcrossTheLine() async throws {
+  /// The recording stands at the start of its line, as wide as its height asks and no taller than
+  /// the line, and loses its place to no text.
+  @Test func theRecordingStandsInItsLine() async throws {
     let edited = Edited(writing("一行\n\(mark)\n二行", at: 3))
     let page = HostedPage(edited.page(EditorHandle()))
     let editor = try editor(in: page)
@@ -311,63 +311,13 @@ struct WritingRecordingTests {
     let lines = try #require(editor.lines)
     let area = lines.scale.typeArea(width: 402)
     #expect(abs(frame.minX - area.margin) < 1)
-    #expect(abs(frame.width - area.lineLength) < 1)
-    let height = RecordingPlayer.height(lines.scale) + lines.scale.space(.s) * 2
-    #expect(abs(frame.height - height) < 1)
+    #expect(abs(frame.width - InlineRecordingPill.width(height: frame.height)) < 1)
+    #expect(frame.height > 0)
+    #expect(frame.height <= lines.scale.lineHeight(.body) * 0.8 + 1)
     let before = try caret(3, in: editor)
     let after = try caret(7, in: editor)
     #expect(before.maxY <= frame.minY + 1)
     #expect(after.minY >= frame.maxY - 1)
-  }
-
-  @Test(arguments: [ColorScheme.light, .dark])
-  func players(_ scheme: ColorScheme) {
-    let info = RecordingInfo(
-      duration: 131, measured: (0..<64).map { abs(sin(Float($0) / 5)) * 0.6 })
-    assertSnapshot(
-      of: VStack(spacing: 16) {
-        RecordingPlayerFace(
-          id: shown, info: info, missing: false, playing: false, position: nil, toggle: {})
-        RecordingPlayerFace(
-          id: shown, info: info, missing: false, playing: true, position: 50, toggle: {})
-        RecordingPlayerFace(
-          id: shown, info: nil, missing: true, playing: false, position: nil, toggle: {})
-      }
-      .padding(24)
-      .frame(width: 402)
-      .background(Color(.systemBackground))
-      .environment(\.colorScheme, scheme),
-      as: .image(precision: 1, perceptualPrecision: 0.995, layout: .sizeThatFits),
-      named: scheme == .dark ? "dark" : "light")
-  }
-
-  /// At the largest size, with an hour's recording, the player stays within its line.
-  @Test func playersAtTheLargestSize() {
-    let hour = RecordingInfo(
-      duration: 3731, measured: (0..<64).map { abs(sin(Float($0) / 5)) * 0.6 })
-    assertSnapshot(
-      of: VStack(spacing: 16) {
-        RecordingPlayerFace(
-          id: shown, info: hour, missing: false, playing: false, position: nil, toggle: {})
-        RecordingPlayerFace(
-          id: shown, info: nil, missing: true, playing: false, position: nil, toggle: {})
-      }
-      .padding(24)
-      .frame(width: 320)
-      .background(Color(.systemBackground))
-      .environment(\.dynamicTypeSize, .accessibility5),
-      as: .image(precision: 1, perceptualPrecision: 0.995, layout: .sizeThatFits))
-  }
-
-  @Test func recordingMeter() {
-    assertSnapshot(
-      of: RecordingMeter(
-        id: shown, levels: (0..<200).map { abs(sin(Float($0) / 12)) * 0.6 }, duration: 83
-      )
-      .padding()
-      .frame(width: 402)
-      .background(Color(.systemBackground)),
-      as: .image(precision: 1, perceptualPrecision: 0.995, layout: .sizeThatFits))
   }
 
   private func writing(_ body: String, at location: Int) -> Writing {

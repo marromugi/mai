@@ -76,7 +76,16 @@ enum ColorTheme: String, CaseIterable, Identifiable {
     guard let colors, let shade else { return .system }
     return .theme(
       dark: shade == .dark, background: colors.background, surface: colors.surface,
-      label: colors.label, accent: colors.accent)
+      label: colors.label, accent: colors.accent, gradient: gradient)
+  }
+
+  /// What the theme's grained gradients flow to, as 0xRRGGBB, where its accent is too close to
+  /// its background to show.
+  private var gradient: UInt32? {
+    switch self {
+    case .inkStone: 0xDDE6FF
+    default: nil
+    }
   }
 
   private enum Shade {

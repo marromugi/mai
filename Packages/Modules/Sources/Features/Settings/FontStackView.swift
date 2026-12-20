@@ -180,31 +180,42 @@ struct FontPicker: View {
   }
 }
 
-/// Each family's license, as it ships with the family's files.
+/// Each family's license, as it ships with the family's files, and the license of the face the
+/// counts are set in.
 private struct FontLicensesView: View {
   var body: some View {
     PaletteList {
       ForEach(FontFamily.known) { family in
-        NavigationLink(family.title) {
-          ScrollView {
-            Text(verbatim: family.license)
-              .font(.footnote.monospaced())
-              .padding()
-              .frame(maxWidth: .infinity, alignment: .leading)
-          }
-          .background(Color.palette(\.background))
-          .navigationTitle(family.title)
-        }
+        license(family.license, of: family.title)
       }
+      license(BundledFonts.license(of: CountFont.name), of: CountFont.name)
     }
     .navigationTitle("ライセンス")
+  }
+
+  private func license(_ text: String, of title: String) -> some View {
+    NavigationLink(title) {
+      ScrollView {
+        Text(verbatim: text)
+          .font(.footnote.monospaced())
+          .padding()
+          .frame(maxWidth: .infinity, alignment: .leading)
+      }
+      .background(Color.palette(\.background))
+      .navigationTitle(title)
+    }
   }
 }
 
 extension FontFamily {
   /// Its license, from `Resources/Fonts/Licenses/<name>.txt`.
-  var license: String {
-    let url = BundledFonts.folder.appending(path: "Licenses").appending(path: "\(name).txt")
+  var license: String { BundledFonts.license(of: name) }
+}
+
+extension BundledFonts {
+  /// The license of the fonts named `name`, from `Resources/Fonts/Licenses/<name>.txt`.
+  static func license(of name: String) -> String {
+    let url = folder.appending(path: "Licenses").appending(path: "\(name).txt")
     do {
       return try String(contentsOf: url, encoding: .utf8)
     } catch {

@@ -61,17 +61,14 @@ public struct RootView: View {
             "文書を読み込めませんでした", systemImage: "exclamationmark.triangle",
             description: Text(verbatim: error.localizedDescription))
         case .success(let rows):
-          // Every minute, so the wording keeps up with the clock while the list is on screen.
-          TimelineView(.periodic(from: opened, by: 60)) { context in
-            WritingListView(
-              rows: rows, now: context.date, open: { path.append($0.id) },
-              create: {
-                // Once: a second tap lands while the first page is still being pushed.
-                guard path.isEmpty, let id = library.start(at: .now) else { return }
-                path.append(id)
-              },
-              openSettings: { showingSettings = true })
-          }
+          WritingListView(
+            rows: rows, open: { path.append($0.id) },
+            create: {
+              // Once: a second tap lands while the first page is still being pushed.
+              guard path.isEmpty, let id = library.start(at: .now) else { return }
+              path.append(id)
+            },
+            openSettings: { showingSettings = true })
         }
       }
       .background(Color.palette(\.background), ignoresSafeAreaEdges: .all)
@@ -89,6 +86,7 @@ public struct RootView: View {
       }
     }
     .environment(\.recordings, recordings)
+    .environment(\.writingPhotos, photos)
     .environment(\.fontFamilies, fontStack.stack.families(from: fonts.available))
     .task {
       library.load(seedingWhenEmpty: Writing.samples(now: opened, calendar: .current))

@@ -60,6 +60,12 @@ import Observation
     if turn == self.turn { stop() }
   }
 
+  /// Moves what is playing or paused to `time`, in seconds, kept within its length.
+  func seek(to time: TimeInterval) {
+    guard let player else { return }
+    player.currentTime = min(max(time, 0), player.duration)
+  }
+
   func pause() {
     player?.pause()
     isPlaying = false

@@ -11,7 +11,7 @@ nonisolated struct PhotoStore: Sendable {
   static let onDevice = PhotoStore(
     directory: .applicationSupportDirectory.appending(path: "Photos", directoryHint: .isDirectory))
 
-  /// The longest side of a thumbnail, in pixels: more than the largest print in a `PhotoStack`.
+  /// The longest side of a thumbnail, in pixels.
   static let thumbnailSide: CGFloat = 1200
 
   /// Keeps `image` and a thumbnail of it, and answers the new photo's ID. The photo is there with

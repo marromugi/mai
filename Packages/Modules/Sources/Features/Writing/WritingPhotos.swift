@@ -34,8 +34,13 @@ final class WritingPhotos {
   }
 }
 
-/// A photo as a writing's page shows it: its thumbnail in the stack, and the photo itself in the
-/// viewer.
+extension EnvironmentValues {
+  /// Nil where no photo can be read.
+  @Entry var writingPhotos: WritingPhotos?
+}
+
+/// A photo as a writing's page shows it: its thumbnail as a print, and the photo itself once the
+/// print is opened.
 nonisolated final class PagePhoto: Identifiable, Sendable {
   let id: UUID
   let thumbnail: UIImage

@@ -7,21 +7,19 @@ internal import Typesetting
 /// bottom trailing corner.
 public struct WritingListView: View {
   private let rows: [WritingRow]
-  private let now: Date
   private let open: (WritingRow) -> Void
   private let create: () -> Void
   private let openSettings: () -> Void
   @AppStorage("writingListOrder") private var order = WritingListOrder.newestFirst
   @State private var query = ""
 
-  /// Each row says how long before `now` it was updated. `open` is called with the row tapped,
-  /// `create` when the new writing button is, and `openSettings` when the settings button is.
+  /// `open` is called with the row tapped, `create` when the new writing button is, and
+  /// `openSettings` when the settings button is.
   public init(
-    rows: [WritingRow], now: Date, open: @escaping (WritingRow) -> Void,
+    rows: [WritingRow], open: @escaping (WritingRow) -> Void,
     create: @escaping () -> Void = {}, openSettings: @escaping () -> Void
   ) {
     self.rows = rows
-    self.now = now
     self.open = open
     self.create = create
     self.openSettings = openSettings
@@ -31,7 +29,7 @@ public struct WritingListView: View {
     GeometryReader { proxy in
       let shown = rows.matching(query)
       ScrollView {
-        WritingListPage(rows: shown, now: now, order: order, width: proxy.size.width, open: open)
+        WritingListPage(rows: shown, order: order, width: proxy.size.width, open: open)
       }
       // So the last row can scroll out from under the button.
       .contentMargins(.bottom, NewWritingButton.side, for: .scrollContent)
@@ -49,6 +47,12 @@ public struct WritingListView: View {
         NewWritingButton(
           width: proxy.size.width, safeArea: proxy.safeAreaInsets.bottom, create: create)
       }
+    }
+    .background {
+      GrainedGradient(
+        base: \.background, highlight: \.surface, strength: 0.15, grain: 0.7, drifts: true
+      )
+      .ignoresSafeArea()
     }
     .toolbar(.hidden, for: .navigationBar)
   }
@@ -128,32 +132,65 @@ private struct NewWritingButton: View {
 /// rules past them.
 struct WritingListPage: View {
   let rows: [WritingRow]
-  let now: Date
   let order: WritingListOrder
   let width: CGFloat
   var open: (WritingRow) -> Void = { _ in }
   @EnvironmentTypeScale private var scale
+  @Environment(\.fontFamilies) private var families
+  @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
     let area = scale.typeArea(width: width)
+    let rule = Color.palette(\.label).opacity(0.2).frame(height: 1)
+    table(rule: rule)
+      .frame(width: area.lineLength, alignment: .leading)
+      .padding(.horizontal, area.margin)
+      .padding(.top, scale.space(.s))
+  }
+
+  private func table(rule: some View) -> some View {
     // Lazy: a row is laid out once it comes near the screen.
     LazyVStack(alignment: .leading, spacing: 0) {
       ForEach(rows.sorted(order)) { row in
         Button {
           open(row)
         } label: {
-          WritingRowView(row: row, now: now)
-            .padding(.vertical, scale.space(.s))
-            .contentShape(.rect)
+          HStack(alignment: .firstTextBaseline, spacing: scale.chars(1, of: .listTitle)) {
+            title(of: row)
+              .textStyle(.listTitle)
+              .frame(maxWidth: .infinity, alignment: .leading)
+            count(of: row)
+              .tracking(1)
+              .textStyle(.meta)
+              .monospacedDigit()
+              .foregroundStyle(Color.palette(\.label).opacity(colorScheme == .dark ? 0.7 : 0.55))
+              .accessibilityLabel("\(row.characterCount)字")
+          }
+          .padding(.vertical, scale.space(.m))
+          .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        DottedRule()
-          .padding(.horizontal, -scale.ruleOverhang)
+        rule
       }
     }
-    .frame(width: area.lineLength, alignment: .leading)
-    .padding(.horizontal, area.margin)
-    .padding(.top, scale.space(.s))
+  }
+
+  /// The row's character count, as a bare number.
+  private func count(of row: WritingRow) -> Text {
+    let size = scale.font(.meta, in: families).pointSize
+    let digits = Text(verbatim: row.characterCount.formatted())
+    guard let font = CountFont.digits(size: size, heavier: colorScheme == .dark) else {
+      return digits
+    }
+    return digits.font(font)
+  }
+
+  /// The row's title.
+  private func title(of row: WritingRow) -> Text {
+    var title = AttributedString(row.title.isEmpty ? "無題" : row.title)
+    title.foregroundColor = row.title.isEmpty ? .secondary : .primary
+    title.languageIdentifier = AttributedString.bodyLanguage
+    return Text(title).font(Font(scale.mediumFont(.listTitle, in: families)))
   }
 }
 
@@ -183,31 +220,7 @@ private struct OrderMenu: View {
   }
 }
 
-/// A dotted rule, a step fainter in dark mode, where light on black stands out more.
-private struct DottedRule: View {
-  @Environment(\.colorScheme) private var colorScheme
-
-  var body: some View {
-    Line()
-      .stroke(
-        colorScheme == .dark ? HierarchicalShapeStyle.quaternary : .tertiary,
-        style: StrokeStyle(lineWidth: 1, dash: [3, 3])
-      )
-      .frame(height: 1)
-  }
-
-  private struct Line: Shape {
-    nonisolated func path(in rect: CGRect) -> Path {
-      Path { path in
-        path.move(to: CGPoint(x: rect.minX, y: rect.midY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
-      }
-    }
-  }
-}
-
 #Preview {
   WritingListView(
-    rows: WritingRow.samples(now: .now, calendar: .current), now: .now, open: { _ in },
-    openSettings: {})
+    rows: WritingRow.samples(now: .now, calendar: .current), open: { _ in }, openSettings: {})
 }

@@ -19,8 +19,9 @@ import UIKit
 /// `openURL`; with a caret, a tap moves it as on any text. VoiceOver offers each as an action.
 /// Pasting a web address over selected body text links it; with nothing selected in the body, a
 /// sheet asks for a title, and the title goes in at the caret, linked. In the title a web address
-/// goes in as text. A recording in the body is its player, on a line of its own unless text is
-/// joined to it, and is copied, cut and pasted with the text around it.
+/// goes in as text. A recording in the body is a line through its levels, put in on a line of its own, and a photo
+/// in the body a small print, put in where the caret is; each is copied, cut and pasted with the
+/// text around it.
 struct WritingEditor<Top: View, Bottom: View>: View {
   let writing: WritingText
   var found: FoundMentions?
@@ -28,6 +29,8 @@ struct WritingEditor<Top: View, Bottom: View>: View {
   var bottomMargin: CGFloat = 0
   var titleCutOff: (CGFloat) -> Void = { _ in }
   var handle: EditorHandle?
+  /// The IDs among the body's recordings that are photos.
+  var photoIDs: Set<UUID> = []
   let changed: (WritingText) -> Void
   @ViewBuilder let top: Top
   @ViewBuilder let bottom: Bottom
@@ -44,7 +47,7 @@ struct WritingEditor<Top: View, Bottom: View>: View {
     WritingTextView(
       writing: writing, found: found, askTitle: { asking = $0 }, changed: changed,
       open: { openURL($0) }, lines: lines, scrolls: scrolls, bottomMargin: bottomMargin,
-      titleCutOff: titleCutOff, handle: handle, environment: environment,
+      titleCutOff: titleCutOff, handle: handle, environment: environment, photoIDs: photoIDs,
       top: AnyView(top.environment(\.self, environment)),
       bottom: AnyView(bottom.environment(\.self, environment))
     )
@@ -143,6 +146,12 @@ final class EditorHandle {
     guard let view, let coordinator else { return }
     coordinator.insert(id, at: place, in: view)
   }
+
+  /// Puts the photo with `id` in at `place`, as `Coordinator.insertPhoto(_:at:in:)` does.
+  func insertPhoto(_ id: UUID, at place: Int?) {
+    guard let view, let coordinator else { return }
+    coordinator.insertPhoto(id, at: place, in: view)
+  }
 }
 
 /// A pasted web address waiting for the title it goes in under; `answer` hears the title, or nil
@@ -165,6 +174,7 @@ struct WritingTextView: UIViewControllerRepresentable {
   let titleCutOff: (CGFloat) -> Void
   let handle: EditorHandle?
   let environment: EnvironmentValues
+  let photoIDs: Set<UUID>
   let top: AnyView
   let bottom: AnyView
 
@@ -193,9 +203,15 @@ struct WritingTextView: UIViewControllerRepresentable {
     context.coordinator.changed = changed
     context.coordinator.askTitle = askTitle
     view.open = open
-    view.player = { [environment] id in
-      AnyView(
-        RecordingPlayer(id: id, recordings: environment.recordings)
+    view.photoIDs.formUnion(photoIDs)
+    view.player = { [environment, weak view] id in
+      if view?.photoIDs.contains(id) == true {
+        return AnyView(
+          InlineBodyPhoto(id: id, photos: environment.writingPhotos)
+            .palette(environment.palette))
+      }
+      return AnyView(
+        InlineRecordingPill(id: id, recordings: environment.recordings)
           .environment(\.bodySetting, environment.bodySetting)
           .palette(environment.palette))
     }
@@ -421,6 +437,29 @@ struct WritingTextView: UIViewControllerRepresentable {
       view.selectedRange = NSRange(location: start + at + 2, length: 0)
     }
 
+    /// Puts the photo with `id` in at `place` in the body, or at its end without one, in
+    /// the line it lands in, with the caret after it.
+    func insertPhoto(_ id: UUID, at place: Int?, in view: PlaceholderTextView) {
+      view.photoIDs.insert(id)
+      let string = view.text as NSString
+      let start = min(max(place ?? string.length, view.bodyStart), string.length)
+      // The title holds none: a text that is its title alone gets a body for the photo.
+      let titleOnly =
+        string.range(of: "\n", range: NSRange(location: 0, length: start)).location == NSNotFound
+      let inserted = NSMutableAttributedString(
+        string: (titleOnly ? "\n" : "") + BodyRecording.character)
+      let at = titleOnly ? 1 : 0
+      inserted.addAttribute(
+        .attachment, value: view.attachment(for: id), range: NSRange(location: at, length: 1))
+      guard let position = view.position(from: view.beginningOfDocument, offset: start),
+        let range = view.textRange(from: position, to: position)
+      else {
+        preconditionFailure("The place a photo goes in is not in the text view.")
+      }
+      _ = textPasteConfigurationSupporting(view, performPasteOf: inserted, to: range)
+      view.selectedRange = NSRange(location: start + at + 1, length: 0)
+    }
+
     private static let lineBreak = ("\n" as NSString).character(at: 0)
 
     /// Gives `range` of `view`'s text the attributes `styled` has, as one change undo takes back.
@@ -556,16 +595,20 @@ extension PlaceholderTextView {
     guard let lines else {
       preconditionFailure("A recording is put in text whose lines aren't set.")
     }
-    let gap = lines.scale.space(.s)
-    let shift = (lines.scale.lineHeight(.body) - lines.scale.size(.body)) / 2
+    // A pill or a photo's print in the line, centered on the text's em box.
+    let isPhoto = photoIDs.contains(id)
+    // No taller than reaches the font's descent below the baseline, which would grow its line.
+    let middle = lines.scale.size(.body) * 0.38
+    let descent = -lines.scale.font(.body, in: lines.families).descender
+    let centered = min(lines.scale.lineHeight(.body) * 0.8, (middle + descent) * 2)
+    // A photo stands on the descent and rises above the characters instead, to be larger.
+    let height = isPhoto ? lines.scale.lineHeight(.body) * 0.74 : centered
     return RecordingAttachment(
-      id: id, height: RecordingPlayer.height(lines.scale) + gap * 2,
-      descender: lines.scale.font(.body, in: lines.families).descender
+      id: id, height: height, descender: isPhoto ? -descent : middle - height / 2,
+      width: isPhoto
+        ? InlineBodyPhoto.width(height: height) : InlineRecordingPill.width(height: height)
     ) { [weak self] in
-      // Text sits low in its line, so the player sits as much lower, as far from the text above it
-      // as from the text below.
-      AnyView(
-        self?.player(id).frame(maxWidth: .infinity, maxHeight: .infinity).offset(y: shift))
+      AnyView(self?.player(id).frame(maxWidth: .infinity, maxHeight: .infinity))
     }
   }
 
@@ -632,9 +675,7 @@ extension PlaceholderTextView {
       }
     }
     for (range, url) in wanted where marked[range] != url {
-      storage.addAttributes(
-        [.mention: url, .underlineStyle: NSUnderlineStyle([.single, .patternDot]).rawValue],
-        range: range)
+      storage.addAttributes([.mention: url], range: range)
     }
     storage.endEditing()
   }
@@ -837,12 +878,57 @@ final class PlaceholderTextView: UITextView {
   var open: (URL) -> Void = { _ in }
   /// The player of the recording with an ID, in the environment last shown.
   var player: (UUID) -> AnyView = { _ in AnyView(EmptyView()) }
+  /// The IDs among the body's recordings that are photos.
+  var photoIDs: Set<UUID> = []
 
   /// Views placed in the text view over its insets, whose touches are theirs alone.
   var hosted: [UIView] = []
   /// Called after each layout of the text view, as it scrolls too, and as its content's height
   /// changes.
   var laidOut: () -> Void = {}
+
+  /// The marker's strokes behind the mentions, drawn in a view under the text.
+  private let mentionStrokes = MentionStrokes()
+  private lazy var mentionLayer: UIView = {
+    let model = mentionStrokes
+    let view = UIHostingConfiguration { MentionStrokesView(model: model) }
+      .margins(.all, 0).makeContentView()
+    view.isUserInteractionEnabled = false
+    view.backgroundColor = .clear
+    return view
+  }()
+
+  /// Places a dot over each character of the body's mentions.
+  private func placeMentionStrokes() {
+    if mentionLayer.superview == nil { insertSubview(mentionLayer, at: 0) }
+    mentionLayer.frame = bounds
+    var strokes: [MentionStrokes.Stroke] = []
+    let size = lines?.scale.size(.body) ?? 16
+    let tracking = lines?.scale.tracking(.body) ?? 0
+    // A character's middle stands below its line's.
+    let drop = ((lines?.scale.lineHeight(.body) ?? size) - size) / 2 - size * 0.15
+    let dot = size * 0.17
+    textStorage.enumerateAttribute(
+      .mention, in: NSRange(location: 0, length: textStorage.length)
+    ) { value, range, _ in
+      guard value is URL else { return }
+      (textStorage.string as NSString).enumerateSubstrings(
+        in: range, options: .byComposedCharacterSequences
+      ) { _, character, _, _ in
+        guard let start = self.position(from: self.beginningOfDocument, offset: character.location),
+          let end = self.position(from: start, offset: character.length),
+          let found = self.textRange(from: start, to: end)
+        else { return }
+        let box = self.firstRect(for: found)
+        guard box.width > 1, box.intersects(self.bounds) else { return }
+        let rect = CGRect(
+          x: box.midX - tracking / 2 - dot / 2 - self.bounds.minX,
+          y: box.midY + drop - size * 0.84 - dot / 2 - self.bounds.minY, width: dot, height: dot)
+        strokes.append(MentionStrokes.Stroke(rect: rect, seed: 0))
+      }
+    }
+    if strokes != mentionStrokes.strokes { mentionStrokes.strokes = strokes }
+  }
 
   override var contentSize: CGSize {
     didSet {
@@ -858,6 +944,7 @@ final class PlaceholderTextView: UITextView {
       x: textContainerInset.left, y: textContainerInset.top, width: textContainer.size.width,
       height: fitted.height)
     laidOut()
+    placeMentionStrokes()
     // After `laidOut`, which may space the text anew.
     if let kept {
       self.kept = nil
