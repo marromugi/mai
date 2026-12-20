@@ -36,7 +36,17 @@ async function start(port: string): Promise<() => Promise<void>> {
   const directory = await mkdtemp(join(tmpdir(), "mai-sqld-"));
   const sqld = spawn(
     "sqld",
-    ["--no-welcome", "--http-listen-addr", `127.0.0.1:${port}`, "--db-path", join(directory, "db")],
+    [
+      "--no-welcome",
+      "--http-listen-addr",
+      `127.0.0.1:${port}`,
+      "--db-path",
+      join(directory, "db"),
+      // No checkpoint while the tests run: sqld answers SQLITE_BUSY to a write that waits 100 ms
+      // on one. Given an interval, it checkpoints by time and no longer by the WAL's size.
+      "--checkpoint-interval-s",
+      String(24 * 60 * 60),
+    ],
     { stdio: "inherit" },
   );
   const exited = new Promise<void>((resolve) => sqld.once("close", () => resolve()));
