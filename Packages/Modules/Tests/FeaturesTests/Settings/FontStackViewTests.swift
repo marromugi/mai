@@ -112,7 +112,7 @@ struct FontStackViewTests {
         writing: Writing(title: "Morning Pages と朝の光", body: Writing.mixedBody), others: [],
         open: { _ in }, edit: { _ in }, photos: [], setting: .constant(.standard),
         typesetting: .constant(mode == "typesetting"),
-        takingPhoto: .constant(false), camera: .standIn(taking: nil), photoTaken: { _ in }
+        takingPhoto: .constant(false), camera: .standIn(taking: nil), photoTaken: { _ in nil }
       )
       .environment(\.fontFamilies, [.inter, .notoSansJP])
       .environment(\.colorScheme, .light))

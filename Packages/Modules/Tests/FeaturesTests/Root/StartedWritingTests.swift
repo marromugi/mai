@@ -43,7 +43,7 @@ struct StartedWritingTests {
       OpenWriting(
         id: untitled.id, library: library,
         photos: WritingPhotos(store: PhotoStore(directory: try emptyDirectory())),
-        setting: .constant(.standard), open: { _ in }, edit: { _, _ in }, photoTaken: { _ in },
+        setting: .constant(.standard), open: { _ in }, edit: { _, _ in }, photoTaken: { _ in nil },
         started: .constant(started)))
     let editor = try #require(page.textViews.first as? PlaceholderTextView)
     #expect(editor.placeholder.text == (isStarted ? "2026年12月19日" : "タイトル"))

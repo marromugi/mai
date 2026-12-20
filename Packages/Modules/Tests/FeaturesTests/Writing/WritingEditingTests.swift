@@ -573,7 +573,8 @@ struct WritingEditingTests {
       WritingEditor(
         writing: WritingText(
           title: "朝", body: "小さなパン", links: [BodyLink(range: 0..<5, url: bread)]),
-        changed: { _ in }, top: { EmptyView() }, bottom: { EmptyView() })
+        changed: { _ in }, top: { EmptyView() }, bottom: { EmptyView() }
+      )
       .environment(
         \.openURL,
         OpenURLAction {
@@ -1221,7 +1222,7 @@ private func screen(
     typesetting: .constant(false),
     takingPhoto: .constant(false),
     camera: .standIn(taking: nil),
-    photoTaken: { _ in },
+    photoTaken: { _ in nil },
     dayTitle: dayTitle)
 }
 
@@ -1240,7 +1241,7 @@ private func mentioning(
   WritingScreen(
     writing: edits.writing, others: [nightDesk], open: open, edit: { edits.writing.apply($0) },
     photos: [], setting: .constant(setting), typesetting: .constant(false),
-    takingPhoto: .constant(false), camera: .standIn(taking: nil), photoTaken: { _ in })
+    takingPhoto: .constant(false), camera: .standIn(taking: nil), photoTaken: { _ in nil })
 }
 
 /// Where `range` of `view`'s text is drawn, in its own coordinates.
@@ -1741,11 +1742,14 @@ extension EditorViewTests {
     scroll.contentOffset.y = 30_000
     page.settle()
     let shown = scroll.convert(scroll.bounds.inset(by: scroll.adjustedContentInset), to: nil)
-    let point = editor.convert(CGPoint(x: editor.textContainerInset.left + 1, y: shown.midY), from: nil)
+    let point = editor.convert(
+      CGPoint(x: editor.textContainerInset.left + 1, y: shown.midY), from: nil)
     let position = try #require(editor.closestPosition(to: point))
     editor.selectedTextRange = editor.textRange(from: position, to: position)
     page.settle()
-    let caret = { editor.convert(editor.caretRect(for: editor.selectedTextRange?.start ?? position), to: nil) }
+    let caret = {
+      editor.convert(editor.caretRect(for: editor.selectedTextRange?.start ?? position), to: nil)
+    }
     let before = caret()
     type("あ", into: editor)
     page.settle()
@@ -1778,7 +1782,9 @@ extension EditorViewTests {
       MainActor.assumeIsolated { touched.append(editor.textStorage.editedRange) }
     }
     defer { NotificationCenter.default.removeObserver(watching) }
-    let marked = { editor.textStorage.attribute(.mention, at: middle + 1, effectiveRange: nil) != nil }
+    let marked = {
+      editor.textStorage.attribute(.mention, at: middle + 1, effectiveRange: nil) != nil
+    }
     try await page.settle(within: mentionsFound, until: marked)
     try #require(marked())
     let spread = touched.reduce(into: (min: Int.max, max: 0)) {

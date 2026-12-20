@@ -16,11 +16,37 @@ struct WritingCameraTests {
     var taken: [UIImage] = []
     let page = HostedPage(
       screen(takingPhoto, camera: .standIn(taking: photo) { shown += 1 }) { taken.append($0) })
-    try await page.settle { !takingPhoto.on }
+    // The handler is awaited in a task of its own, which a busy run starts late.
+    try await page.settle(within: 30) { !takingPhoto.on && !taken.isEmpty }
     #expect(shown == 1)
     #expect(taken.count == 1)
     #expect(taken.first === photo)
     #expect(!takingPhoto.on)
+  }
+
+  /// The photo the handler kept goes into the body, at its end when there was no caret.
+  @Test func thePhotoKeptGoesIntoTheBody() async throws {
+    let kept = UUID(sample: 1)
+    let takingPhoto = Flag()
+    var written = Writing(title: "朝", body: "本文")
+    let page = HostedPage(
+      WritingScreen(
+        writing: written, others: [], open: { _ in }, edit: { $0(&written) }, photos: [],
+        setting: .constant(.standard), typesetting: .constant(false),
+        takingPhoto: Binding {
+          takingPhoto.on
+        } set: {
+          takingPhoto.on = $0
+        },
+        camera: .standIn(taking: Camera.photo(.red)) {},
+        photoTaken: { _ in
+          written.photos.append(kept)
+          return kept
+        }))
+    try await page.settle(within: 30) { !written.placedPhotos.isEmpty }
+    #expect(written.body == "本文\(BodyRecording.character)")
+    #expect(written.placedPhotos == [BodyPhoto(id: kept, location: 2)])
+    #expect(written.recordings == [])
   }
 
   /// Cancelled, the camera hands nothing on, and the page closes it.
@@ -34,38 +60,6 @@ struct WritingCameraTests {
     #expect(shown == 1)
     #expect(taken.isEmpty)
     #expect(!takingPhoto.on)
-  }
-
-  /// The system camera is set to take photos, and reports to the handlers it was last given.
-  @Test func theSystemCameraReportsToItsLatestHandlers() throws {
-    let photo = Camera.photo(.green)
-    var taken: [UIImage] = []
-    let page = HostedPage(
-      CameraPicker(taken: { _ in Issue.record("An old handler got the photo.") }, cancelled: {}))
-    page.show(CameraPicker(taken: { taken.append($0) }, cancelled: {}))
-    let controller = try #require(page.child(UIImagePickerController.self))
-    #expect(controller.sourceType == .camera)
-    let delegate = try #require(controller.delegate as? CameraPicker.Coordinator)
-    delegate.imagePickerController(
-      controller, didFinishPickingMediaWithInfo: [.originalImage: photo])
-    #expect(taken.count == 1)
-    #expect(taken.first === photo)
-  }
-
-  /// The system camera hands on the photo it took, or its cancel.
-  @Test func theSystemCameraHandsOnWhatItGot() {
-    let photo = Camera.photo(.blue)
-    var taken: [UIImage] = []
-    var cancels = 0
-    let picker = CameraPicker(taken: { taken.append($0) }, cancelled: { cancels += 1 })
-    let coordinator = picker.makeCoordinator()
-    let controller = UIImagePickerController()
-    coordinator.imagePickerController(
-      controller, didFinishPickingMediaWithInfo: [.originalImage: photo])
-    coordinator.imagePickerControllerDidCancel(controller)
-    #expect(taken.count == 1)
-    #expect(taken.first === photo)
-    #expect(cancels == 1)
   }
 }
 
@@ -89,5 +83,8 @@ private func screen(
       takingPhoto.on = $0
     },
     camera: camera,
-    photoTaken: photoTaken)
+    photoTaken: {
+      photoTaken($0)
+      return nil
+    })
 }

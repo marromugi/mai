@@ -9,19 +9,9 @@ extension UIImage {
     scene(CGSize(width: 300, height: 400), sky: .systemTeal)
   }
 
-  /// A new photo 3 wide by 4 tall under a dusk sky, told apart from `portrait`.
-  static var dusk: UIImage {
-    scene(CGSize(width: 300, height: 400), sky: .systemIndigo)
-  }
-
   /// A new photo 4 wide by 3 tall, in other colours.
   static var landscape: UIImage {
     scene(CGSize(width: 400, height: 300), sky: .systemOrange)
-  }
-
-  /// A new photo 1 wide by 4 tall, taller than any screen's shape.
-  static var tall: UIImage {
-    scene(CGSize(width: 100, height: 400), sky: .systemPink)
   }
 
   private static func scene(_ size: CGSize, sky: UIColor) -> UIImage {
@@ -36,12 +26,5 @@ extension UIImage {
       context.cgContext.fillEllipse(
         in: CGRect(x: size.width * 0.1, y: size.height * 0.1, width: 60, height: 60))
     }
-  }
-}
-
-extension PagePhoto {
-  /// `image` as a photo of its own, shown as its thumbnail and as itself.
-  convenience init(_ image: UIImage) {
-    self.init(id: UUID(), thumbnail: image, photo: image)
   }
 }

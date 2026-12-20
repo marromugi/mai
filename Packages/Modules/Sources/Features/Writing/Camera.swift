@@ -14,48 +14,6 @@ extension Camera {
   static let device = Camera(
     isAvailable: UIImagePickerController.isSourceTypeAvailable(.camera)
   ) { taken, cancelled in
-    AnyView(CameraPicker(taken: taken, cancelled: cancelled).ignoresSafeArea())
-  }
-}
-
-/// The system's camera screen.
-struct CameraPicker: UIViewControllerRepresentable {
-  let taken: (UIImage) -> Void
-  let cancelled: () -> Void
-
-  func makeUIViewController(context: Context) -> UIImagePickerController {
-    let picker = UIImagePickerController()
-    picker.sourceType = .camera
-    picker.delegate = context.coordinator
-    return picker
-  }
-
-  func updateUIViewController(_ picker: UIImagePickerController, context: Context) {
-    context.coordinator.picker = self
-  }
-
-  func makeCoordinator() -> Coordinator { Coordinator(picker: self) }
-
-  final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate
-  {
-    var picker: CameraPicker
-
-    init(picker: CameraPicker) {
-      self.picker = picker
-    }
-
-    func imagePickerController(
-      _ controller: UIImagePickerController,
-      didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
-    ) {
-      guard let photo = info[.originalImage] as? UIImage else {
-        preconditionFailure("The camera finished with no photo, though it takes only photos.")
-      }
-      picker.taken(photo)
-    }
-
-    func imagePickerControllerDidCancel(_ controller: UIImagePickerController) {
-      picker.cancelled()
-    }
+    AnyView(CameraScreen(taken: taken, cancelled: cancelled))
   }
 }

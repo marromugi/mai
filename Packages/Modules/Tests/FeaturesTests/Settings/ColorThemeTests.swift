@@ -19,6 +19,14 @@ struct ColorThemeTests {
   }
 
   /// Every theme is in one group of the list, and each group's are light or dark as it says.
+  /// Ink Stone, whose accent is too close to its background, has a colour of its own for
+  /// gradients; a theme without one has none.
+  @Test func inkStoneHasItsOwnGradientColour() {
+    #expect(ColorTheme.inkStone.palette.gradient != nil)
+    #expect(ColorTheme.inkStone.palette.gradient != ColorTheme.inkStone.palette.accent)
+    #expect(ColorTheme.tokyoNight.palette.gradient == nil)
+  }
+
   @Test func everyThemeIsListedOnce() {
     #expect(
       ColorTheme.standard + ColorTheme.darkThemes + ColorTheme.lightThemes == ColorTheme.allCases)

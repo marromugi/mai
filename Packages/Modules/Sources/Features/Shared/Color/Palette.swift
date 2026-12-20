@@ -17,6 +17,8 @@ nonisolated struct Palette: Equatable, Sendable {
   var groupedRow: UIColor
   /// Controls and links; nil is the app's own accent color.
   var accent: UIColor?
+  /// What a grained gradient flows to; nil is `accent`.
+  var gradient: UIColor? = nil
 
   /// iOS's own colors, light or dark as the window is.
   static let system = Palette(
@@ -28,9 +30,10 @@ nonisolated struct Palette: Equatable, Sendable {
 extension Palette {
   /// A theme's colors, each as 0xRRGGBB. `surface` is a step lighter than `background` in a dark
   /// theme and a step darker in a light one, so a grouped list's rows are always the lighter.
-  static func theme(dark: Bool, background: UInt32, surface: UInt32, label: UInt32, accent: UInt32)
-    -> Palette
-  {
+  static func theme(
+    dark: Bool, background: UInt32, surface: UInt32, label: UInt32, accent: UInt32,
+    gradient: UInt32? = nil
+  ) -> Palette {
     let background = UIColor(hex: background)
     let surface = UIColor(hex: surface)
     let label = UIColor(hex: label)
@@ -39,7 +42,7 @@ extension Palette {
       placeholder: label.withAlphaComponent(0.3),
       groupedBackground: dark ? background : surface,
       groupedRow: dark ? surface : background,
-      accent: UIColor(hex: accent))
+      accent: UIColor(hex: accent), gradient: gradient.map(UIColor.init(hex:)))
   }
 }
 

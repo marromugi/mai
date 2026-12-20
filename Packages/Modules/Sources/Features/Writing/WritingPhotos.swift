@@ -24,18 +24,26 @@ final class WritingPhotos {
     return found
   }
 
-  /// Keeps `image` in the store, then makes `edit` add it last to the writing with `id`.
+  /// Keeps `image` in the store, then makes `edit` add it last to the writing with `id`. The
+  /// photo's ID.
+  @discardableResult
   func add(
     _ image: UIImage, to id: Writing.ID,
     edit: (Writing.ID, (inout Writing) -> Void) -> Void
-  ) async throws(UnkeptPhoto) {
+  ) async throws(UnkeptPhoto) -> UUID {
     let photo = try await store.keep(image)
     edit(id) { $0.photos.append(photo) }
+    return photo
   }
 }
 
-/// A photo as a writing's page shows it: its thumbnail in the stack, and the photo itself in the
-/// viewer.
+extension EnvironmentValues {
+  /// Nil where no photo can be read.
+  @Entry var writingPhotos: WritingPhotos?
+}
+
+/// A photo as a writing's page shows it: its thumbnail as a print, and the photo itself once the
+/// print is opened.
 nonisolated final class PagePhoto: Identifiable, Sendable {
   let id: UUID
   let thumbnail: UIImage

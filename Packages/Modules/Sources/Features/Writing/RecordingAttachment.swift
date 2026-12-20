@@ -1,21 +1,25 @@
 import SwiftUI
 import UIKit
 
-/// The recording with `id` where it stands in the editor's text: a view across the line, `height`
-/// tall.
+/// The recording or photo with `id` where it stands in the editor's text: a view in the line,
+/// `height` tall.
 nonisolated final class RecordingAttachment: NSTextAttachment {
   let id: UUID
   let height: CGFloat
   /// The font it stands in, whose descent it reaches down to.
   let descender: CGFloat
+  /// How wide it is; nil is as wide as the line.
+  let width: CGFloat?
   private let content: @MainActor () -> AnyView
 
   init(
-    id: UUID, height: CGFloat, descender: CGFloat, content: @escaping @MainActor () -> AnyView
+    id: UUID, height: CGFloat, descender: CGFloat, width: CGFloat? = nil,
+    content: @escaping @MainActor () -> AnyView
   ) {
     self.id = id
     self.height = height
     self.descender = descender
+    self.width = width
     self.content = content
     super.init(data: nil, ofType: nil)
     allowsTextAttachmentView = true
@@ -52,7 +56,8 @@ nonisolated final class RecordingAttachment: NSTextAttachment {
       guard let attachment = textAttachment as? RecordingAttachment else { return .zero }
       return CGRect(
         x: 0, y: attachment.descender,
-        width: textContainer?.size.width ?? proposedLineFragment.width, height: attachment.height)
+        width: attachment.width ?? textContainer?.size.width ?? proposedLineFragment.width,
+        height: attachment.height)
     }
   }
 }

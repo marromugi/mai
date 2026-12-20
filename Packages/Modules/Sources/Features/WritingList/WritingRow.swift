@@ -13,35 +13,16 @@ nonisolated public struct WritingRow: Identifiable, Hashable, Sendable {
     self.characterCount = characterCount
     self.updated = updated
   }
-
-  /// How long before `now` the writing was updated, in the largest whole unit: 「1日前」, 「3週間前」.
-  /// Under a minute, or after `now`, is 「たった今」.
-  func updatedLabel(now: Date, calendar: Calendar) -> String {
-    guard updated < now else { return "たった今" }
-    let elapsed = calendar.dateComponents(
-      [.year, .month, .day, .hour, .minute], from: updated, to: now)
-    let years = elapsed.year ?? 0
-    let months = elapsed.month ?? 0
-    // Across a fall-back the calendar can give 0 days and 24 hours.
-    let days = (elapsed.day ?? 0) + (elapsed.hour ?? 0) / 24
-    let hours = elapsed.hour ?? 0
-    let minutes = elapsed.minute ?? 0
-    if years > 0 { return "\(years)年前" }
-    if months > 0 { return "\(months)か月前" }
-    if days >= 7 { return "\(days / 7)週間前" }
-    if days > 0 { return "\(days)日前" }
-    if hours > 0 { return "\(hours)時間前" }
-    if minutes > 0 { return "\(minutes)分前" }
-    return "たった今"
-  }
 }
 
 nonisolated extension WritingRow {
-  /// The row for `writing`, counting every character of its body but those its recordings stand for.
+  /// The row for `writing`, counting every character of its body but those its recordings and
+  /// photos stand for.
   init(_ writing: Writing) {
     self.init(
       id: writing.id, title: writing.title,
-      characterCount: writing.body.count - writing.recordings.count, updated: writing.updated)
+      characterCount: writing.body.count - writing.recordings.count - writing.placedPhotos.count,
+      updated: writing.updated)
   }
 }
 

@@ -12,14 +12,18 @@ nonisolated struct Writing: Identifiable, Equatable, Codable, Sendable {
   /// The recordings standing in `body`, in order, as `fitted(to:)` leaves them. A writing synced from
   /// another device may point at a recording this device's `RecordingStore` doesn't have.
   var recordings: [BodyRecording]
-  /// The IDs of its photos, oldest first, none twice, shown after the body. A writing synced from
-  /// another device may point at a photo this device's `PhotoStore` doesn't have.
+  /// The IDs of its photos, oldest first, none twice. A writing synced from another device may
+  /// point at a photo this device's `PhotoStore` doesn't have.
   var photos: [UUID]
+  /// Those of `photos` standing in `body`, in order, as `fitted(to:among:beside:)` leaves them.
+  /// The others are shown after the body.
+  var placedPhotos: [BodyPhoto]
   var updated: Date
 
   init(
     id: UUID = UUID(), title: String, body: String, links: [BodyLink] = [],
-    recordings: [BodyRecording] = [], photos: [UUID] = [], updated: Date = .now
+    recordings: [BodyRecording] = [], photos: [UUID] = [], placedPhotos: [BodyPhoto] = [],
+    updated: Date = .now
   ) {
     self.id = id
     self.title = title
@@ -27,6 +31,7 @@ nonisolated struct Writing: Identifiable, Equatable, Codable, Sendable {
     self.links = links
     self.recordings = recordings
     self.photos = photos
+    self.placedPhotos = placedPhotos
     self.updated = updated
   }
 
@@ -34,18 +39,19 @@ nonisolated struct Writing: Identifiable, Equatable, Codable, Sendable {
   static func == (lhs: Writing, rhs: Writing) -> Bool {
     lhs.id == rhs.id && lhs.updated == rhs.updated && lhs.photos == rhs.photos
       && lhs.links == rhs.links && lhs.recordings == rhs.recordings
+      && lhs.placedPhotos == rhs.placedPhotos
       && lhs.title.isSameText(as: rhs.title)
       && lhs.body.isSameText(as: rhs.body)
   }
 
   private enum CodingKeys: CodingKey {
-    case id, title, body, links, recordings, photos, updated
+    case id, title, body, links, recordings, photos, placedPhotos, updated
   }
 
   /// A writing saved before links, recordings, or photos were kept has none. A link that can't be
   /// read is dropped, and the rest are made to fit the body as `fitted(to:)` does, so the body is
   /// read whatever its links say. Recordings are read as `recordings(forKey:in:)` reads them, and
-  /// photos as `photoIDs(forKey:)` does.
+  /// photos as `photoIDs(forKey:)` does, and their places as `placedPhotos(forKey:in:among:beside:)`.
   init(from decoder: any Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     id = try container.decode(UUID.self, forKey: .id)
@@ -55,6 +61,8 @@ nonisolated struct Writing: Identifiable, Equatable, Codable, Sendable {
     links = (saved ?? []).compactMap(\.link).fitted(to: body)
     recordings = container.recordings(forKey: .recordings, in: body)
     photos = container.photoIDs(forKey: .photos)
+    placedPhotos = container.placedPhotos(
+      forKey: .placedPhotos, in: body, among: photos, beside: recordings)
     updated = try container.decode(Date.self, forKey: .updated)
   }
 }
@@ -90,8 +98,8 @@ nonisolated struct ReadablePhotoID: Decodable {
 
 nonisolated extension [Writing] {
   /// Makes `change` to the writing with `id`, updated `now`, and returns it. Nil, and nothing
-  /// changed, when none has `id` or the change leaves its title, body, links, recordings, and
-  /// photos as they were.
+  /// changed, when none has `id` or the change leaves its title, body, links, recordings, photos,
+  /// and photos' places as they were.
   mutating func edit(_ id: Writing.ID, at now: Date, _ change: (inout Writing) -> Void) -> Writing?
   {
     guard let index = firstIndex(where: { $0.id == id }) else { return nil }
@@ -101,7 +109,7 @@ nonisolated extension [Writing] {
     guard
       !edited.title.isSameText(as: before.title) || !edited.body.isSameText(as: before.body)
         || edited.links != before.links || edited.recordings != before.recordings
-        || edited.photos != before.photos
+        || edited.photos != before.photos || edited.placedPhotos != before.placedPhotos
     else { return nil }
     edited.updated = now
     self[index] = edited

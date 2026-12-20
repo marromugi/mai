@@ -46,7 +46,7 @@ struct LibraryBenchmark {
             WritingView(
               writing: long, others: others(than: long.id, in: writings), open: { _ in },
               edit: { _ in }, photos: [], setting: .constant(.standard),
-              camera: .standIn(taking: nil), photoTaken: { _ in })
+              camera: .standIn(taking: nil), photoTaken: { _ in nil })
           })
         settle(page, for: 2)
         guard longEditor(in: page) != nil else { throw Unread() }

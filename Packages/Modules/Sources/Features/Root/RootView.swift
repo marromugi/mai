@@ -63,19 +63,16 @@ public struct RootView: View {
             "文書を読み込めませんでした", systemImage: "exclamationmark.triangle",
             description: Text(verbatim: error.localizedDescription))
         case .success(let rows):
-          // Every minute, so the wording keeps up with the clock while the list is on screen.
-          TimelineView(.periodic(from: opened, by: 60)) { context in
-            WritingListView(
-              rows: rows, now: context.date, open: { path.append($0.id) },
-              create: {
-                // Once: a second tap lands while the first page is still being pushed.
-                let now = Date.now
-                guard path.isEmpty, let id = library.start(at: now) else { return }
-                started = StartedWriting(id: id, dayTitle: now.dayTitle(in: .current))
-                path.append(id)
-              },
-              openSettings: { showingSettings = true })
-          }
+          WritingListView(
+            rows: rows, open: { path.append($0.id) },
+            create: {
+              // Once: a second tap lands while the first page is still being pushed.
+              let now = Date.now
+              guard path.isEmpty, let id = library.start(at: now) else { return }
+              started = StartedWriting(id: id, dayTitle: now.dayTitle(in: .current))
+              path.append(id)
+            },
+            openSettings: { showingSettings = true })
         }
       }
       .background(Color.palette(\.background), ignoresSafeAreaEdges: .all)
@@ -88,7 +85,7 @@ public struct RootView: View {
           photoTaken: { image in
             // Kept from now, so leaving before the photo is stored doesn't drop the writing.
             library.keep(id)
-            Task { await add(image, to: id) }
+            return await add(image, to: id)
           },
           // A binding, read as the page is drawn: the stack keeps this closure from before
           // `create` set it.
@@ -96,6 +93,7 @@ public struct RootView: View {
       }
     }
     .environment(\.recordings, recordings)
+    .environment(\.writingPhotos, photos)
     .environment(\.fontFamilies, fontStack.stack.families(from: fonts.available))
     .task {
       library.load(seedingWhenEmpty: Writing.samples(now: opened, calendar: .current))
@@ -147,13 +145,15 @@ public struct RootView: View {
     sync?.edited()
   }
 
-  /// Keeps `image` in the photo store, then adds it to the writing with `id`.
-  private func add(_ image: UIImage, to id: Writing.ID) async {
+  /// Keeps `image` in the photo store, then adds it to the writing with `id`. The photo's ID, or
+  /// nil when it wasn't kept.
+  private func add(_ image: UIImage, to id: Writing.ID) async -> UUID? {
     do {
-      try await photos.add(image, to: id, edit: edit)
+      return try await photos.add(image, to: id, edit: edit)
     } catch {
       photoLogger.error("A photo taken wasn't kept: \(error.reason)")
       unsaved = .photo(error)
+      return nil
     }
   }
 }
@@ -168,7 +168,7 @@ struct OpenWriting: View {
   @Binding var setting: BodySetting
   let open: (Writing) -> Void
   let edit: (Writing.ID, (inout Writing) -> Void) -> Void
-  let photoTaken: (UIImage) -> Void
+  let photoTaken: (UIImage) async -> UUID?
   var started: Binding<StartedWriting?> = .constant(nil)
 
   var body: some View {

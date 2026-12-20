@@ -21,7 +21,7 @@ struct WritingModeTests {
         writing: Writing(title: "間合いの調整", body: Writing.sampleBody), others: [], open: { _ in },
         edit: { _ in },
         photos: [],
-        setting: .constant(.standard), camera: .standIn(taking: nil), photoTaken: { _ in }))
+        setting: .constant(.standard), camera: .standIn(taking: nil), photoTaken: { _ in nil }))
     let editor = try #require(page.scrollViews.first as? PlaceholderTextView)
     #expect(editor.takes(editor.panGestureRecognizer, at: .zero))
   }
@@ -84,7 +84,8 @@ struct WritingModeTests {
   @Test(arguments: [true, false])
   func theKeyboardTakesTheHeaderAndBottomRowAway(_ keyboardUp: Bool) throws {
     let large = try #require(BodySetting(base: 24, lineHeight: 44, tracking: 200))
-    let page = HostedPage(screen(typesetting: false, setting: large).transaction { $0.animation = nil })
+    let page = HostedPage(
+      screen(typesetting: false, setting: large).transaction { $0.animation = nil })
     defer { postKeyboard(shown: false) }
     let scrollView = try #require(page.scrollViews.first)
     let end =
@@ -114,7 +115,7 @@ private func screen(typesetting: Bool, setting: BodySetting = .standard) -> Writ
     typesetting: .constant(typesetting),
     takingPhoto: .constant(false),
     camera: .standIn(taking: nil),
-    photoTaken: { _ in })
+    photoTaken: { _ in nil })
 }
 
 /// Tells the screens that the keyboard is coming up or going down, as UIKit does.
