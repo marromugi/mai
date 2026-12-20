@@ -11,9 +11,15 @@ import { RefreshTokens } from "../src/refresh-tokens";
 import { newSessionToken } from "../src/sessions";
 import type { SignIn } from "../src/sign-in";
 import { accountTables, lapsedKept, type Purchase, type Store } from "../src/store";
-import { newAccount, products, runCron, store as testStore } from "./accounts";
+import { accountsOn, products } from "./accounts";
 
-const database = createClient({ url: env.TURSO_URL });
+/**
+ * This file's database is its own (`test/sqld.ts`): a cron run deletes whatever account of its
+ * database is marked for deletion, as other files' accounts are while they delete them.
+ */
+const apart: Env = { ...env, TURSO_URL: env.TURSO_URL_APART };
+const { newAccount, runCron, store: testStore } = accountsOn(apart.TURSO_URL);
+const database = createClient({ url: apart.TURSO_URL });
 const day = 24 * 60 * 60 * 1000;
 const month = 30 * day;
 
@@ -123,7 +129,7 @@ async function serveWith(sent: Request, server: Server = {}): Promise<Response> 
 /** What the Worker reaches Apple and Turso through, as `server` has them. */
 async function signInWith(server: Server): Promise<SignIn> {
   const signed: SignIn = signInOf(
-    { ...env, APPLE_SIGN_IN_KEY: clientKeyPem },
+    { ...apart, APPLE_SIGN_IN_KEY: clientKeyPem },
     (server.apple ?? fakeApple()).send,
     await caches.open(crypto.randomUUID()),
   );
@@ -595,8 +601,7 @@ describe("a deletion that fails partway", () => {
 
 /**
  * When the next lapse test's accounts lapse: a year before the last test's, so that its runs never
- * reach an earlier test's accounts, and decades before any account another test file makes, so
- * that they reach none of those either.
+ * reach an earlier test's accounts.
  */
 let lapse = Date.UTC(2001, 0, 1);
 
@@ -886,10 +891,9 @@ describe("the cron trigger, for lapsed accounts", () => {
     });
     expect(await rowsOf(one.account)).toEqual(lapsedRows);
     expect(await keysOf(one.account)).toHaveLength(2);
-    // Other test files' accounts marked for deletion can be picked in the same run.
-    expect(
-      warned.mock.calls.filter(([message]) => String(message).includes(one.account)),
-    ).toHaveLength(1);
+    expect(warned.mock.calls.map(([message]) => String(message))).toEqual([
+      expect.stringContaining(one.account),
+    ]);
 
     // Not marked, so a resubscription still keeps it.
     await testStore.keepNotified(renewal(one, at + lapsedKept));

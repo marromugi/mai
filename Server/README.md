@@ -270,7 +270,7 @@ ID トークンは上のサインインの経路が、署名つき取引・更�
 
 ## 手元で動かす
 
-テストは手元の libSQL サーバー `sqld`(`turso dev` が中で動かすもの)を空のデータベースで立て、`schema.sql` を入れてから走る。ログインは要らない。
+テストは手元の libSQL サーバー `sqld`(`turso dev` が中で動かすもの)を空のデータベースで 2 つ立て、それぞれに `schema.sql` を入れてから走る。1 つは全部のテストファイルが共に使い、もう 1 つは `test/account-deletion.test.ts` だけが使う(`test/sqld.ts`)。ログインは要らない。
 
 ```sh
 brew install tursodatabase/tap/turso libsql/sqld/sqld
