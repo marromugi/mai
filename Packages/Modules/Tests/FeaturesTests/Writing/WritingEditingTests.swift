@@ -327,6 +327,28 @@ struct WritingEditingTests {
     #expect(cutOff.last == 1)
   }
 
+  /// The fade kept under the status bar while the keyboard is up comes in as the back mark scrolls
+  /// above the page's top: none of it at rest, half with half of what is above the title off, and
+  /// whole once the title reaches the top.
+  @Test func theTopIsCutOffAsTheBackMarkScrollsOff() throws {
+    let cutOff = CutOff()
+    let page = HostedPage(
+      WritingPage(
+        writing: sampled, photos: [], width: 402, back: {}, titleCutOff: { _ in },
+        topCutOff: { cutOff.last = $0 }))
+    let editor = try #require(editorView(in: page))
+    let scroll: UIScrollView = editor
+    let above = try #require(editor.hosted.first).frame.maxY
+    let rest = -scroll.adjustedContentInset.top
+    #expect(cutOff.last ?? 0 == 0)
+    scroll.contentOffset.y = rest + above / 2
+    page.settle()
+    #expect(abs((cutOff.last ?? 0) - 0.5) < 0.05)
+    scroll.contentOffset.y = rest + above
+    page.settle()
+    #expect(cutOff.last == 1)
+  }
+
   /// What measures the title for the header bar is not drawn: on an untitled page only the
   /// placeholder is, in the tertiary colour.
   @Test func theTitleMeasuredForTheHeaderIsNotDrawn() throws {
@@ -1341,7 +1363,7 @@ private struct SettingProbe: View {
   }
 }
 
-/// What `titleCutOff` heard last.
+/// What `titleCutOff` or `topCutOff` heard last.
 @MainActor
 private final class CutOff {
   var last: CGFloat?

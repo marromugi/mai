@@ -35,7 +35,8 @@ struct WritingView: View {
 /// The writing's page, with its `photos`, in or out of the typesetting mode. The title and body are
 /// editable and each change goes to `edit`. As the title scrolls
 /// off the top, the header fades in to stand in for it. While the keyboard is up, the header slides
-/// up and the bottom row down under the keyboard, both fading, and a button over the page's bottom trailing corner closes it. In the mode the page stops scrolling and lifts off the desk
+/// up, leaving its fade, which comes in as the back mark scrolls off, and the bottom row slides down
+/// under the keyboard, fading, and a button over the page's bottom trailing corner closes it. In the mode the page stops scrolling and lifts off the desk
 /// above the typesetting bar, the typesetting gestures over it step `setting`, and a tap or the
 /// bar's check leaves the mode. A drag on the size draws the page larger or smaller, and sets the
 /// size once on release, the page faded out while its lines break anew. A double tap on one of the bar's values sets it back to the default setting's. The bottom row's camera sets `takingPhoto`, which covers the
@@ -57,6 +58,7 @@ struct WritingScreen: View {
   var startsTyping = false
   var dayTitle: String?
   @State private var titleCutOff: CGFloat = 0
+  @State private var topCutOff: CGFloat = 0
   @State private var keyboardShown = false
   @State private var recording: RecordingSession?
   /// Where the photo being taken goes in the text.
@@ -86,7 +88,7 @@ struct WritingScreen: View {
       WritingPage(
         writing: writing, found: found, edit: edit, photos: photos,
         width: proxy.size.width, scrolls: !typesetting, editor: editor, dayTitle: dayTitle,
-        back: { dismiss() }, backTakesTaps: !keyboardShown, titleCutOff: { titleCutOff = $0 }
+        back: { dismiss() }, titleCutOff: { titleCutOff = $0 }, topCutOff: { topCutOff = $0 }
       )
       // Drawn at the drag's size from the page's own top, under the status bar, keeping in place
       // the line that setting the size keeps, and the lines' starts.
@@ -123,7 +125,7 @@ struct WritingScreen: View {
       .overlay(alignment: .top) {
         // Faded by the scroll, not animated: an animation running as the mode starts moves the
         // page. While the keyboard is up it is slid away and only its fade stays, under the status
-        // bar, whole whatever the scroll.
+        // bar, as much of it as the back mark is scrolled off, so the mark at rest is seen.
         if titleCutOff > 0 || keyboardShown {
           let usable = !keyboardShown && titleCutOff == 1
           WritingHeader(
@@ -132,7 +134,7 @@ struct WritingScreen: View {
           )
           // Faded as one picture: the bar and the status bar's background overlap.
           .compositingGroup()
-          .opacity(keyboardShown ? 1 : titleCutOff)
+          .opacity(keyboardShown ? topCutOff : titleCutOff)
           // Taken in only once whole, so a faint bar neither closes the page nor holds a drag.
           .allowsHitTesting(usable)
           .accessibilityHidden(!usable)
@@ -526,8 +528,8 @@ private struct GlassIconButton: View {
 /// the title, the body with the mentions `found` in it linked, and the photos placed nowhere in
 /// the body after its last paragraph, as a row of prints, on the type area, with a fade's height
 /// of room below them at the page's end, where the caret stops too. The title and body are one editor, and each change goes to `edit`. `titleCutOff`
-/// hears how much of the title has scrolled above the page's top, from 0 to 1. The back mark takes
-/// no taps and is hidden from VoiceOver unless `backTakesTaps`.
+/// hears how much of the title has scrolled above the page's top, from 0 to 1, and `topCutOff` how
+/// much of the back mark and the room below it has.
 struct WritingPage: View {
   /// How much of the page's top keeps its height at every size: the back mark's side. The space
   /// below it grows with the size.
@@ -542,8 +544,8 @@ struct WritingPage: View {
   var editor: EditorHandle?
   var dayTitle: String?
   let back: () -> Void
-  var backTakesTaps = true
   let titleCutOff: (CGFloat) -> Void
+  var topCutOff: (CGFloat) -> Void = { _ in }
   @EnvironmentTypeScale private var scale
 
   var body: some View {
@@ -553,7 +555,8 @@ struct WritingPage: View {
       recordings: writing.bodyObjects)
     WritingEditor(
       writing: text, found: found, scrolls: scrolls, bottomMargin: EdgeFade.height(scale),
-      titleCutOff: titleCutOff, handle: editor, photoIDs: Set(writing.photos), dayTitle: dayTitle
+      titleCutOff: titleCutOff, topCutOff: topCutOff, handle: editor,
+      photoIDs: Set(writing.photos), dayTitle: dayTitle
     ) { text in
       edit {
         $0.title = text.title
@@ -572,8 +575,6 @@ struct WritingPage: View {
       .buttonStyle(.plain)
       .glassEffect(.regular.interactive(), in: .circle)
       .accessibilityLabel("戻る")
-      .allowsHitTesting(backTakesTaps)
-      .accessibilityHidden(!backTakesTaps)
       .padding(.leading, FloatingGlass.sidePadding(width: width, scale: scale))
       .padding(.bottom, scale.space(.l))
       .frame(maxWidth: .infinity, alignment: .leading)

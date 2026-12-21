@@ -6,7 +6,7 @@ import UIKit
 /// `top` above the text and `bottom` below it, across the page's width; while not `scrolls`, it
 /// stays where it is. `bottomMargin` is left below `bottom` at the page's end, and the caret is
 /// kept above it. `titleCutOff` hears how much of the title has scrolled above the page's top, from
-/// 0 to 1. The first line is the title, set as `textStyle(.heading)` sets it, with 「タイトル」 in
+/// 0 to 1, and `topCutOff` how much of `top` has. The first line is the title, set as `textStyle(.heading)` sets it, with 「タイトル」 in
 /// the palette's placeholder colour while it is empty; the lines after it are the body, set as `Text(body:)`
 /// sets it, `scale.space(.m)` below the title, as the page set them apart. With a `dayTitle`, it
 /// is shown in place of 「タイトル」, and Return at the start of an empty title types it as the
@@ -30,6 +30,7 @@ struct WritingEditor<Top: View, Bottom: View>: View {
   var scrolls = true
   var bottomMargin: CGFloat = 0
   var titleCutOff: (CGFloat) -> Void = { _ in }
+  var topCutOff: (CGFloat) -> Void = { _ in }
   var handle: EditorHandle?
   /// The IDs among the body's recordings that are photos.
   var photoIDs: Set<UUID> = []
@@ -50,8 +51,8 @@ struct WritingEditor<Top: View, Bottom: View>: View {
     WritingTextView(
       writing: writing, found: found, askTitle: { asking = $0 }, changed: changed,
       open: { openURL($0) }, lines: lines, scrolls: scrolls, bottomMargin: bottomMargin,
-      titleCutOff: titleCutOff, handle: handle, dayTitle: dayTitle, environment: environment,
-      photoIDs: photoIDs,
+      titleCutOff: titleCutOff, topCutOff: topCutOff, handle: handle, dayTitle: dayTitle,
+      environment: environment, photoIDs: photoIDs,
       top: AnyView(top.environment(\.self, environment)),
       bottom: AnyView(bottom.environment(\.self, environment))
     )
@@ -176,6 +177,7 @@ struct WritingTextView: UIViewControllerRepresentable {
   let scrolls: Bool
   let bottomMargin: CGFloat
   let titleCutOff: (CGFloat) -> Void
+  let topCutOff: (CGFloat) -> Void
   let handle: EditorHandle?
   let dayTitle: String?
   let environment: EnvironmentValues
@@ -224,6 +226,7 @@ struct WritingTextView: UIViewControllerRepresentable {
     handle?.coordinator = context.coordinator
     page.show(top: top, bottom: bottom)
     page.titleCutOff = titleCutOff
+    page.topCutOff = topCutOff
     page.bottomMargin = bottomMargin
     view.scrolls = scrolls
     // Never while composing: replacing the text ends the input method's composition.
@@ -747,6 +750,7 @@ extension UITextView {
 final class WritingPageController: UIViewController {
   let textView = PlaceholderTextView(frame: .zero)
   var titleCutOff: (CGFloat) -> Void = { _ in }
+  var topCutOff: (CGFloat) -> Void = { _ in }
   /// Left below `bottom` at the page's end.
   var bottomMargin: CGFloat = 0 {
     didSet {
@@ -758,6 +762,7 @@ final class WritingPageController: UIViewController {
   /// The heights `top` and `bottom` take across `width`, once measured.
   private var measured: (width: CGFloat, top: CGFloat, bottom: CGFloat)?
   private var cutOff: CGFloat?
+  private var topCut: CGFloat?
   /// The height the text view showed clear of its insets at its last layout.
   private var height: CGFloat = 0
   /// Where the keyboard is going, in the screen's coordinates.
@@ -825,7 +830,8 @@ final class WritingPageController: UIViewController {
     }
   }
 
-  /// Sets the text between `top` and `bottom`, and hears how much of the title is cut off.
+  /// Sets the text between `top` and `bottom`, and hears how much of the title and of `top` is cut
+  /// off.
   private func place() {
     let width = textView.bounds.width
     guard let lines = textView.lines, let measured, measured.width == width else { return }
@@ -867,6 +873,11 @@ final class WritingPageController: UIViewController {
     if cut != cutOff {
       cutOff = cut
       titleCutOff(cut)
+    }
+    let cutAbove = measured.top > 0 ? min(max(shown / measured.top, 0), 1) : 0
+    if cutAbove != topCut {
+      topCut = cutAbove
+      topCutOff(cutAbove)
     }
   }
 }
