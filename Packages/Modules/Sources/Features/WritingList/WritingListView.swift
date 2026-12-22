@@ -28,7 +28,7 @@ nonisolated public enum WritingListPlacement: Hashable, Sendable {
 /// The writings whose titles hold what is typed in the search field, in the order last chosen,
 /// newest first until one is. The search field, the button that chooses the order, and the
 /// settings button sit in a bar across the top, and a button that starts a writing floats over the
-/// bottom trailing corner.
+/// bottom trailing corner. It is drawn as its placement says.
 public struct WritingListView: View {
   private let rows: [WritingRow]
   private let placement: WritingListPlacement
@@ -101,7 +101,8 @@ private struct Backdrop: ViewModifier {
     case .panel:
       content
         .clipShape(Self.panel)
-        .glassEffect(.regular, in: Self.panel)
+        // Behind the list, not around it: glass sets what it holds in its own colours.
+        .background { Color.clear.glassEffect(.regular, in: Self.panel) }
     }
   }
 
@@ -109,7 +110,7 @@ private struct Backdrop: ViewModifier {
 }
 
 /// A glass search field, then a round glass button that chooses `order`, then a round glass
-/// settings button, 12 points apart, the row as far in from the screen's edges as the new writing
+/// settings button, 12 points apart, the row as far in from the list's edges as the new writing
 /// button.
 private struct TopBar: View {
   let width: CGFloat

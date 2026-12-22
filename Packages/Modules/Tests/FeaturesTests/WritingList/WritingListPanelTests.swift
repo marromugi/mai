@@ -90,7 +90,7 @@ struct WritingListPanelTests {
 
   /// The panel 320 × 480, over the first row's writing, 16 points in from the edges of the page's
   /// background.
-  private func assertPanel(_ colorScheme: ColorScheme, testName: String = #function) {
+  private func assertPanel(_ style: UIUserInterfaceStyle, testName: String = #function) {
     let suite = "WritingListPanelTests.\(testName)"
     guard let store = UserDefaults(suiteName: suite) else {
       preconditionFailure("The defaults suite \(suite) can't be opened.")
@@ -103,9 +103,10 @@ struct WritingListPanelTests {
       .defaultAppStorage(store)
       .frame(width: 320, height: 480)
       .padding(16)
-      .background(Color.palette(\.background))
-      .environment(\.colorScheme, colorScheme),
-      as: .image(precision: 1, perceptualPrecision: 0.995, layout: .sizeThatFits),
+      .background(Color.palette(\.background)),
+      as: .image(
+        precision: 1, perceptualPrecision: 0.995, layout: .sizeThatFits,
+        traits: UITraitCollection(userInterfaceStyle: style)),
       testName: testName)
   }
 }
