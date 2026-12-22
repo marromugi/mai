@@ -47,15 +47,19 @@ struct LeadingButtonTests {
         store: writings, photoStore: PhotoStore(directory: directory.appending(path: "Photos")),
         path: [writing.id]))
     let stack = try #require(page.child(UINavigationController.self))
-    try await page.settle { !page.textViews.isEmpty }
+    try await page.settle(within: busy) { !page.textViews.isEmpty }
     #expect(stack.viewControllers.count == 2)
     // The title scrolled off, so the bar stands in for it.
     let editor = try #require(page.textViews.first)
     editor.contentOffset.y = 200
-    try await page.settle { element(labelled: "閉じる", under: page.view) != nil }
+    try await page.settle(within: busy) { element(labelled: "閉じる", under: page.view) != nil }
 
     #expect(try #require(element(labelled: "閉じる", under: page.view)).accessibilityActivate())
-    try await page.settle { stack.viewControllers.count == 1 }
+    try await page.settle(within: busy) { stack.viewControllers.count == 1 }
     #expect(stack.viewControllers.count == 1)
   }
 }
+
+/// How long the pushed page's test waits for each step: the main actor it runs on is shared with
+/// the snapshot tests running beside it, which can hold it for tens of seconds.
+private let busy: TimeInterval = 60
