@@ -14,6 +14,9 @@ final class HostedPage {
     settle()
   }
 
+  /// The view everything shown is under.
+  var view: UIView { controller.view }
+
   /// Replaces the view in place, as a state change would, and lays it out again.
   func show(_ view: some View) {
     controller.rootView = AnyView(view)
