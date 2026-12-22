@@ -616,12 +616,7 @@ struct WritingHeader: View {
         centred(at: .meta)
         centred(at: .caption)
       }
-      // The chevron centred on the margin line, as the page's back mark is, unless that would push
-      // it past the screen's edge.
-      .padding(
-        .horizontal,
-        max(0, scale.typeArea(width: width).margin - TextButtonStyle.minimumSide / 2)
-      )
+      .padding(.horizontal, Self.sidePadding(width: width, scale: scale))
       .opacity(away ? 0 : 1)
       .background(Color.palette(\.background), ignoresSafeAreaEdges: .top)
       .onGeometryChange(for: CGFloat.self, of: \.size.height) { barHeight = $0 }
@@ -634,6 +629,13 @@ struct WritingHeader: View {
         .frame(height: 0)
         .background(Color.palette(\.background), ignoresSafeAreaEdges: .top)
     }
+  }
+
+  /// The room beside the bar's buttons: the chevron centred on the margin line of a type area with
+  /// no cap on its columns, as the page's back mark is, unless that would push it past the screen's
+  /// edge.
+  static func sidePadding(width: CGFloat, scale: TypeScale) -> CGFloat {
+    max(0, scale.typeArea(width: width).uncappedMargin - TextButtonStyle.minimumSide / 2)
   }
 
   /// The close button, the title at `step`'s size, and the button's hidden twin, which gives the
