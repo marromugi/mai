@@ -1,5 +1,6 @@
 import SnapshotTesting
 import SwiftUI
+import Synchronization
 import Testing
 import UIKit
 
@@ -8,10 +9,13 @@ import UIKit
 /// The app at a regular width: the last writing open on its page, the list over it as a panel.
 @MainActor
 struct WideScreenTests {
+  /// Lines enough that the page scrolls its title off at either size.
+  private static let lines = String(repeating: "\n行を重ねる。", count: 80)
   private let older = Writing(
-    title: "古い文書", body: "前に書いた", updated: Date(timeIntervalSince1970: 100))
+    title: "古い文書", body: "前に書いた" + lines, updated: Date(timeIntervalSince1970: 100))
   private let newer = Writing(
-    title: "新しい文書の題", body: "古い文書の続き。", updated: Date(timeIntervalSince1970: 200))
+    title: "新しい文書の題", body: "古い文書の続き。" + lines,
+    updated: Date(timeIntervalSince1970: 200))
 
   @Test(arguments: [CGSize(width: 1180, height: 820), CGSize(width: 820, height: 1180)])
   func listClosed(_ size: CGSize) {
@@ -83,6 +87,79 @@ struct WideScreenTests {
     #expect(!listOpen)
   }
 
+  /// While the list is open, what lies outside it is one button that closes it, and the page
+  /// under it is out of accessibility's reach; while it is closed there is no such button.
+  @Test func aTapOutsideTheOpenListClosesIt() throws {
+    var listOpen = true
+    let page = HostedPage(screen(listOpen: Binding(get: { listOpen }, set: { listOpen = $0 })))
+    #expect(element(labelled: "ページ", under: page.view) == nil)
+    let outside = try #require(element(labelled: "一覧を閉じる", under: page.view))
+    #expect(outside.accessibilityTraits.contains(.button))
+    #expect(outside.accessibilityActivate())
+    #expect(!listOpen)
+
+    let closed = HostedPage(screen(listOpen: .constant(false)))
+    #expect(element(labelled: "一覧を閉じる", under: closed.view) == nil)
+    #expect(element(labelled: "ページ", under: closed.view) != nil)
+  }
+
+  /// The panel ends a small space above the page's bottom row, however high the row stands.
+  @Test func thePanelEndsAboveThePagesBottomRow() throws {
+    func panelBottom(aboveARow height: CGFloat) throws -> CGFloat {
+      let page = HostedPage(
+        screen(listOpen: .constant(true), bottomRow: height),
+        size: CGSize(width: 1180, height: 820))
+      return try #require(element(labelled: "新しい文書", under: page.view)).accessibilityFrame.maxY
+    }
+    let low = try panelBottom(aboveARow: 40)
+    let high = try panelBottom(aboveARow: 140)
+    #expect(abs((low - high) - 100) < 0.5)
+  }
+
+  /// Where the screen leaves less than its 320 points, the panel stays inside the screen.
+  @Test func thePanelStaysInsideANarrowScreen() throws {
+    let page = HostedPage(
+      screen(listOpen: .constant(true)), size: CGSize(width: 300, height: 600))
+    let settings = try #require(element(labelled: "設定", under: page.view))
+    #expect(settings.accessibilityFrame.maxX <= 300 - 16)
+    #expect(settings.accessibilityFrame.maxX > 200)
+  }
+
+  /// The panel's settings button opens the settings sheet.
+  @Test func thePanelsSettingsButtonOpensSettings() async throws {
+    let app = try App(writings: [newer, older])
+    defer { app.remove() }
+    let page = app.hosted(wide: true)
+    try await page.settle(within: busy) { !page.textViews.isEmpty }
+    try await app.openTheList(in: page)
+    #expect(page.presented == nil)
+    #expect(try #require(element(labelled: "設定", under: page.view)).accessibilityActivate())
+    try await page.settle(within: busy) { page.presented != nil }
+    #expect(page.presented != nil)
+  }
+
+  /// Of two writings open, one pushed over the other, the wide screen shows the last.
+  @Test func showsTheLastOfTheWritingsOpen() async throws {
+    let app = try App(writings: [newer, older], opening: [newer.id, older.id])
+    defer { app.remove() }
+    let page = app.hosted(wide: true)
+    try await page.settle(within: busy) { !page.textViews.isEmpty }
+    #expect(try app.title(in: page) == older.title)
+  }
+
+  /// The writings are read once, however the width changes.
+  @Test func theWritingsAreReadOnceThroughChangesOfWidth() async throws {
+    let app = try App(writings: [newer, older])
+    defer { app.remove() }
+    let page = app.hosted(wide: true)
+    try await page.settle(within: busy) { !page.textViews.isEmpty }
+    page.show(app.view(wide: false))
+    try await page.settle(within: busy) { page.child(UINavigationController.self) != nil }
+    page.show(app.view(wide: true))
+    try await page.settle(within: busy) { page.child(UINavigationController.self) == nil }
+    #expect(app.reads == 1)
+  }
+
   /// A writing started from the list takes the page's place, offered the day as its title, and
   /// the list closes. What was typed on the page left is saved then, without waiting for edits
   /// to rest; a writing started and left as it was is dropped.
@@ -138,6 +215,14 @@ struct WideScreenTests {
     #expect(element(labelled: "新しい文書", under: page.view) == nil)
     try await page.settle(within: busy) { (try? app.stored(newer.id).text.contains("書いた")) == true }
     #expect(try app.stored(newer.id).text.contains("書いた"))
+
+    // In its place, not over it: narrowed, one page is pushed over the list.
+    page.show(app.view(wide: false))
+    try await page.settle(within: busy) {
+      page.child(UINavigationController.self)?.viewControllers.count ?? 0 >= 2
+        && !page.textViews.isEmpty
+    }
+    #expect(page.child(UINavigationController.self)?.viewControllers.count == 2)
   }
 
   /// Narrowed, the writing open is the page pushed over the list; widened again, it is the page
@@ -189,11 +274,12 @@ struct WideScreenTests {
 
     page.show(app.view(wide: false))
     try await page.settle(within: busy) {
-      page.child(UINavigationController.self)?.viewControllers.count == 2
+      page.child(UINavigationController.self)?.viewControllers.count ?? 0 >= 2
         && !page.textViews.isEmpty
     }
     // Past the turn the page left on.
     try await Task.sleep(for: .milliseconds(300))
+    #expect(page.child(UINavigationController.self)?.viewControllers.count == 2)
     #expect(try app.held().count == 3)
     #expect(try app.title(in: page) == "")
   }
@@ -279,6 +365,18 @@ struct WideScreenTests {
     #expect(try app.held().count == 2)
   }
 
+  /// The wide screen over a page that is one labelled element, reporting a bottom row
+  /// `bottomRow` high.
+  private func screen(listOpen: Binding<Bool>, bottomRow: CGFloat = 0) -> some View {
+    WideScreen(
+      rows: [], open: nil, listOpen: listOpen, choose: { _ in }, create: {}, openSettings: {}
+    ) { _ in
+      Text(verbatim: "ページ")
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .preference(key: BottomRowHeight.self, value: bottomRow)
+    }
+  }
+
   /// A page of sample text under the screen, the list over the first row's writing while
   /// `listOpen`. A snapshot leaves the glass out.
   private func assertWide(_ size: CGSize, listOpen: Bool, testName: String = #function) {
@@ -324,6 +422,7 @@ struct WideScreenTests {
 private struct App {
   private let directory: URL
   private let store: FileWritingStore
+  private let counting: CountingStore
   private let library: WritingLibrary
   private let path: [Writing.ID]
 
@@ -335,7 +434,8 @@ private struct App {
     for writing in writings {
       try store.save(writing)
     }
-    library = WritingLibrary(store: store, rest: .seconds(600))
+    counting = CountingStore(store)
+    library = WritingLibrary(store: counting, rest: .seconds(600))
     self.path = path
   }
 
@@ -375,13 +475,17 @@ private struct App {
     let editor = try editor(in: page)
     editor.resignFirstResponder()
     try await page.settle(within: busy) {
-      // Again each time: the page laying out puts a short text back at its top.
       editor.contentOffset.y = 200
       return element(labelled: "一覧を開く", under: page.view) != nil
     }
     #expect(try #require(element(labelled: "一覧を開く", under: page.view)).accessibilityActivate())
     try await page.settle(within: busy) { element(labelled: "新しい文書", under: page.view) != nil }
     #expect(element(labelled: "新しい文書", under: page.view) != nil)
+  }
+
+  /// How many times the app has read every writing from the store.
+  var reads: Int {
+    counting.reads.withLock { $0 }
   }
 
   /// The writing with `id` as the store keeps it.
@@ -392,6 +496,25 @@ private struct App {
   /// Every writing the library holds, those started and not yet typed in included.
   func held() throws -> [Writing] {
     try #require(library.writings).get()
+  }
+}
+
+/// A store that counts how many times every writing is read from it.
+nonisolated private final class CountingStore: WritingStore {
+  let reads = Mutex(0)
+  private let store: FileWritingStore
+
+  init(_ store: FileWritingStore) {
+    self.store = store
+  }
+
+  func all() throws -> [Writing] {
+    reads.withLock { $0 += 1 }
+    return try store.all()
+  }
+
+  func save(_ writing: Writing) throws {
+    try store.save(writing)
   }
 }
 

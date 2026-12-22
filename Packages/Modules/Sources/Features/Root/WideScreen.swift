@@ -25,12 +25,14 @@ struct WideScreen<Page: View>: View {
       .accessibilityHidden(listOpen)
       .overlay {
         if listOpen {
-          Color.clear
-            .contentShape(.rect)
-            .onTapGesture { listOpen = false }
-            .ignoresSafeArea()
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(LeadingButton.Kind.closeList.label)
+          Button {
+            listOpen = false
+          } label: {
+            Color.clear.contentShape(.rect)
+          }
+          .buttonStyle(.plain)
+          .ignoresSafeArea()
+          .accessibilityLabel(LeadingButton.Kind.closeList.label)
         }
       }
       .overlay {
@@ -46,7 +48,6 @@ struct WideScreen<Page: View>: View {
             .padding(.leading, side)
             .padding(.top, WritingPage.unscaledTop + scale.space(.xs))
             .padding(.bottom, bottomRowHeight + scale.space(.xs))
-            .transition(.opacity)
           }
         }
       }

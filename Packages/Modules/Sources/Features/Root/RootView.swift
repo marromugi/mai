@@ -13,8 +13,8 @@ public struct RootView: View {
   /// Whether the list is open over the page on a wide screen.
   @State private var listOpen = false
   @Environment(\.horizontalSizeClass) private var sizeClass
-  /// The writing open as the width last changed, until another is opened or it is left: its
-  /// page on the screen left goes away without leaving it.
+  /// The writing open as the width last changed: its page on the screen left went away without
+  /// leaving it, and it is left once the path no longer holds it.
   @State private var carried: Writing.ID?
   /// The writing last started from the list.
   @State private var started: StartedWriting?
@@ -70,7 +70,6 @@ public struct RootView: View {
   }
 
   public var body: some View {
-    // A stack and not a group: what is put on it below stays through a change of width.
     ZStack {
       if isWide {
         wide
@@ -89,9 +88,7 @@ public struct RootView: View {
       await sync?.syncNow()
     }
     .onChange(of: path) { _, open in
-      // Left now, if it is no longer open: its page may have gone while the path still held it.
       if let carried, !open.contains(carried) { library.dropIfUntouched(carried) }
-      carried = nil
     }
     .onChange(of: isWide) { _, wide in
       carried = path.last
@@ -154,8 +151,6 @@ public struct RootView: View {
           rows: rows, open: id, listOpen: $listOpen,
           choose: { show($0.id) },
           create: {
-            // Once: the panel is closed from the first tap.
-            guard listOpen else { return }
             start()
             listOpen = false
           },
@@ -173,10 +168,11 @@ public struct RootView: View {
     sizeClass == .regular
   }
 
-  /// Whether the page of the writing with `id`, now gone, left its writing. Not when it went
-  /// with its screen at a change of width: the writing is open on the other.
+  /// Whether the page of the writing with `id`, now gone, left its writing. Not the page of the
+  /// writing carried across a change of width: it went with its screen, or goes before the path
+  /// says so, and the path says when that writing is left.
   private func left(_ id: Writing.ID) -> Bool {
-    !(carried == id && path.contains(id))
+    carried != id
   }
 
   /// On a wide screen, puts the writing with `id` in place of the one open, and closes the list.
