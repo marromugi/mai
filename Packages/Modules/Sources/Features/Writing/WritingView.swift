@@ -641,7 +641,7 @@ struct WritingHeader: View {
     }
   }
 
-  /// The room beside the bar's buttons: the chevron centred on the margin line of a type area with
+  /// The room beside the bar's buttons: the button centred on the margin line of a type area with
   /// no cap on its columns, as the page's back mark is, unless that would push it past the screen's
   /// edge.
   static func sidePadding(width: CGFloat, scale: TypeScale) -> CGFloat {
