@@ -88,7 +88,11 @@ public struct RootView: View {
       launchChecked = true
       await sync?.syncNow()
     }
-    .onChange(of: path) { carried = nil }
+    .onChange(of: path) { _, open in
+      // Left now, if it is no longer open: its page may have gone while the path still held it.
+      if let carried, !open.contains(carried) { library.dropIfUntouched(carried) }
+      carried = nil
+    }
     .onChange(of: isWide) { _, wide in
       carried = path.last
       // Come from the list to a wide screen, the list stays open over the writing opened.

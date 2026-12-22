@@ -236,6 +236,33 @@ struct WideScreenTests {
     #expect(try app.held().count == 2)
   }
 
+  /// So is one started wide and narrowed before its page is popped.
+  @Test(arguments: [true, false])
+  func poppingAWritingJustStartedAfterAChangeOfWidthDropsIt(animated: Bool) async throws {
+    let app = try App(writings: [newer, older])
+    defer { app.remove() }
+    let page = app.hosted(wide: true)
+    try await page.settle(within: busy) { !page.textViews.isEmpty }
+    try await app.openTheList(in: page)
+    #expect(try #require(element(labelled: "新しい文書", under: page.view)).accessibilityActivate())
+    try await page.settle(within: busy) { (try? app.title(in: page)) == "" }
+    page.show(app.view(wide: false))
+    try await page.settle(within: busy) {
+      page.child(UINavigationController.self)?.viewControllers.count == 2
+        && !page.textViews.isEmpty
+    }
+    // Past the turn the wide page left on.
+    try await Task.sleep(for: .milliseconds(400))
+    #expect(try app.held().count == 3)
+
+    let stack = try #require(page.child(UINavigationController.self))
+    try await page.settle(within: busy) { stack.transitionCoordinator == nil }
+    stack.popViewController(animated: animated)
+    try await page.settle(within: busy) { (try? app.held().count) == 2 }
+    #expect(try app.held().count == 2)
+  }
+
+  /// From the page's own back button.
   @Test func goingBackFromAWritingJustStartedDropsIt() async throws {
     let app = try App(writings: [newer, older])
     defer { app.remove() }
