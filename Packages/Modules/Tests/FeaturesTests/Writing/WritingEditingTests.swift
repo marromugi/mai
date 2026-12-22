@@ -310,7 +310,8 @@ struct WritingEditingTests {
     let cutOff = CutOff()
     let page = HostedPage(
       WritingPage(
-        writing: sampled, photos: [], width: 402, back: {}, titleCutOff: { cutOff.last = $0 }))
+        writing: sampled, photos: [], width: 402, leading: .standIn,
+        titleCutOff: { cutOff.last = $0 }))
     let editor = try #require(editorView(in: page))
     let scroll: UIScrollView = editor
     let lines = try #require(editor.lines)
@@ -334,7 +335,7 @@ struct WritingEditingTests {
     let cutOff = CutOff()
     let page = HostedPage(
       WritingPage(
-        writing: sampled, photos: [], width: 402, back: {}, titleCutOff: { _ in },
+        writing: sampled, photos: [], width: 402, leading: .standIn, titleCutOff: { _ in },
         topCutOff: { cutOff.last = $0 }))
     let editor = try #require(editorView(in: page))
     let scroll: UIScrollView = editor
@@ -1244,7 +1245,7 @@ private func screen(
     typesetting: .constant(false),
     takingPhoto: .constant(false),
     camera: .standIn(taking: nil),
-    photoTaken: { _ in nil },
+    photoTaken: { _ in nil }, leading: .standIn,
     dayTitle: dayTitle)
 }
 
@@ -1263,7 +1264,8 @@ private func mentioning(
   WritingScreen(
     writing: edits.writing, others: [nightDesk], open: open, edit: { edits.writing.apply($0) },
     photos: [], setting: .constant(setting), typesetting: .constant(false),
-    takingPhoto: .constant(false), camera: .standIn(taking: nil), photoTaken: { _ in nil })
+    takingPhoto: .constant(false), camera: .standIn(taking: nil), photoTaken: { _ in nil },
+    leading: .standIn)
 }
 
 /// Where `range` of `view`'s text is drawn, in its own coordinates.

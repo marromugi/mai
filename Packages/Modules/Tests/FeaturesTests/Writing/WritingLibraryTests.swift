@@ -144,7 +144,8 @@ struct WritingLibraryTests {
     let page = HostedPage(
       OpenWriting(
         id: writing.id, library: library, photos: photos, setting: .constant(.standard),
-        open: { _ in }, edit: { library.edit($0, at: .now, $1) }, photoTaken: { _ in nil }))
+        open: { _ in }, edit: { library.edit($0, at: .now, $1) }, photoTaken: { _ in nil },
+        leading: .standIn))
 
     library.edit(writing.id, at: Date(timeIntervalSince1970: 2)) { $0.body = "閉じる前" }
     page.show(EmptyView())
@@ -229,7 +230,7 @@ struct WritingLibraryTests {
       OpenWriting(
         id: id, library: library, photos: WritingPhotos(store: PhotoStore(directory: directory)),
         setting: .constant(.standard), open: { _ in }, edit: { library.edit($0, at: .now, $1) },
-        photoTaken: { _ in nil }))
+        photoTaken: { _ in nil }, leading: .standIn))
 
     page.show(EmptyView())
     await library.saveNow()

@@ -78,18 +78,21 @@ public struct RootView: View {
       .background(Color.palette(\.background), ignoresSafeAreaEdges: .all)
       .edgeSwipeBack()
       .navigationDestination(for: Writing.ID.self) { id in
-        OpenWriting(
-          id: id, library: library, photos: photos,
-          setting: $settings[id, default: defaultSetting.setting],
-          open: { path.append($0.id) }, edit: edit,
-          photoTaken: { image in
-            // Kept from now, so leaving before the photo is stored doesn't drop the writing.
-            library.keep(id)
-            return await add(image, to: id)
-          },
-          // A binding, read as the page is drawn: the stack keeps this closure from before
-          // `create` set it.
-          started: $started)
+        GoingBack { back in
+          OpenWriting(
+            id: id, library: library, photos: photos,
+            setting: $settings[id, default: defaultSetting.setting],
+            open: { path.append($0.id) }, edit: edit,
+            photoTaken: { image in
+              // Kept from now, so leaving before the photo is stored doesn't drop the writing.
+              library.keep(id)
+              return await add(image, to: id)
+            },
+            leading: LeadingButton(kind: .back, action: back),
+            // A binding, read as the page is drawn: the stack keeps this closure from before
+            // `create` set it.
+            started: $started)
+        }
       }
     }
     .environment(\.recordings, recordings)
@@ -158,8 +161,18 @@ public struct RootView: View {
   }
 }
 
-/// The writing with `id` on its page, with its photos, while `library` holds it. Its own view, so
-/// an edit updates the page and not the list under it. When it is the writing `started`, the day
+/// Hands `content` the action that goes back from the page it is pushed as.
+private struct GoingBack<Content: View>: View {
+  @ViewBuilder let content: (_ back: @escaping () -> Void) -> Content
+  @Environment(\.dismiss) private var dismiss
+
+  var body: some View {
+    content { dismiss() }
+  }
+}
+
+/// The writing with `id` on its page, with its photos, under the `leading` button, while `library`
+/// holds it. Its own view, so an edit updates the page and not the list under it. When it is the writing `started`, the day
 /// it was started on is offered as its title, as `WritingEditor` offers it.
 struct OpenWriting: View {
   let id: Writing.ID
@@ -169,6 +182,7 @@ struct OpenWriting: View {
   let open: (Writing) -> Void
   let edit: (Writing.ID, (inout Writing) -> Void) -> Void
   let photoTaken: (UIImage) async -> UUID?
+  let leading: LeadingButton
   var started: Binding<StartedWriting?> = .constant(nil)
 
   var body: some View {
@@ -185,6 +199,7 @@ struct OpenWriting: View {
           setting: $setting,
           camera: .device,
           photoTaken: photoTaken,
+          leading: leading,
           startsTyping: library.isUntouched(id),
           dayTitle: started.wrappedValue.flatMap { $0.id == id ? $0.dayTitle : nil })
       }

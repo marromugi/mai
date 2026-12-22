@@ -96,7 +96,7 @@ struct FontStackViewTests {
   /// The header's title is set in the stack's bold: Inter for the Latin.
   @Test func theHeaderTitleIsSetInTheStack() {
     assertSnapshot(
-      of: WritingHeader(title: "Morning Pages と朝の光", width: 402, close: {})
+      of: WritingHeader(title: "Morning Pages と朝の光", width: 402, leading: .standIn)
         .frame(width: 402)
         .background(Color(.systemBackground))
         .environment(\.fontFamilies, [.inter, .notoSansJP])
@@ -112,7 +112,8 @@ struct FontStackViewTests {
         writing: Writing(title: "Morning Pages と朝の光", body: Writing.mixedBody), others: [],
         open: { _ in }, edit: { _ in }, photos: [], setting: .constant(.standard),
         typesetting: .constant(mode == "typesetting"),
-        takingPhoto: .constant(false), camera: .standIn(taking: nil), photoTaken: { _ in nil }
+        takingPhoto: .constant(false), camera: .standIn(taking: nil), photoTaken: { _ in nil },
+        leading: .standIn
       )
       .environment(\.fontFamilies, [.inter, .notoSansJP])
       .environment(\.colorScheme, .light))

@@ -43,7 +43,7 @@ struct WritingPageTests {
         photos: [], setting: .constant(.standard),
         typesetting: .constant(false), takingPhoto: .constant(false),
         camera: .standIn(taking: nil),
-        photoTaken: { _ in nil }
+        photoTaken: { _ in nil }, leading: .standIn
       )
       .frame(width: 402, height: 874)
       .background(Color.palette(\.background))
@@ -203,7 +203,7 @@ private func pageHeight(
 ) throws -> CGFloat {
   let page = HostedPage(
     WritingPage(
-      writing: Writing(title: title, body: body), photos: [], width: 402, back: {},
+      writing: Writing(title: title, body: body), photos: [], width: 402, leading: .standIn,
       titleCutOff: { _ in }
     )
     .drawingLineHeight(drawnLineHeight ?? CGFloat(setting.lineHeight))
@@ -229,7 +229,7 @@ private func assertHeader(
       Text(body: Writing.sampleBody)
         .textStyle(.body)
         .padding(.horizontal, margin)
-      WritingHeader(title: title, width: 402, close: {})
+      WritingHeader(title: title, width: 402, leading: .standIn)
     }
     .frame(width: 402, height: 200, alignment: .top)
     .clipped()
@@ -336,7 +336,7 @@ private func assertPage(
       photos: [], setting: .constant(body),
       typesetting: .constant(typesetting), takingPhoto: .constant(false),
       camera: camera,
-      photoTaken: { _ in nil }
+      photoTaken: { _ in nil }, leading: .standIn
     )
     .frame(width: 402, height: 874)
     .background(Color(.systemBackground))
