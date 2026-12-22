@@ -16,7 +16,7 @@ public struct RootView: View {
   /// The writing open as the width last changed: its page on the screen left went away without
   /// leaving it, and it is left once the path no longer holds it.
   @State private var carried: Writing.ID?
-  /// The writing last started from the list.
+  /// The writing last started.
   @State private var started: StartedWriting?
   @State private var settings = WritingBodySettings()
   @State private var photos: WritingPhotos
@@ -157,6 +157,7 @@ public struct RootView: View {
           openSettings: { showingSettings = true }
         ) { leading in
           page(of: id, leading: leading) { show($0.id) }
+            .environment(\.typingElsewhere, listOpen || showingSettings)
             // A page of its own for each writing: the one left closes as a page gone back from.
             .id(id)
         }
@@ -325,7 +326,7 @@ struct OpenWriting: View {
   }
 }
 
-/// A writing started from the list, and the day it was started on as the title its page offers.
+/// A writing just started, and the day it was started on as the title its page offers.
 struct StartedWriting {
   let id: Writing.ID
   let dayTitle: String

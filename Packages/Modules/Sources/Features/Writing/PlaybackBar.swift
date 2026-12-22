@@ -2,7 +2,7 @@ import SwiftUI
 internal import Typesetting
 
 /// The controls of the recording with `id`, which is playing or paused, on a glass capsule
-/// across a screen `width` wide: play or pause, its levels filled as far as it has played, where
+/// across a screen `width` wide, no wider than `FloatingGlass.barInset` leaves it: play or pause, its levels filled as far as it has played, where
 /// a touch moves the playing to, the time played and its length, and a button that ends it.
 struct PlaybackBar: View {
   let recordings: Recordings

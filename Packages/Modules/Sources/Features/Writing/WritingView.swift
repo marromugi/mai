@@ -1,6 +1,12 @@
 import SwiftUI
 internal import Typesetting
 
+extension EnvironmentValues {
+  /// Whether a keyboard coming up is for what lies over the writing page in this subtree, not
+  /// for the page: the page then stays as it is with no keyboard.
+  @Entry var typingElsewhere = false
+}
+
 /// A writing's page: its title, body, and `photos` on the type area, under the `leading` button,
 /// over the bottom row. The title and body are always editable, each change handed to `edit`. The row's
 /// typesetting button enters the typesetting mode, and a tap or the bar's check leaves it; its camera takes a
@@ -82,6 +88,7 @@ struct WritingScreen: View {
   @AppStorage(StoredBodySetting.key) private var defaultSetting = StoredBodySetting.standard
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.recordings) private var recordings
+  @Environment(\.typingElsewhere) private var typingElsewhere
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
@@ -220,6 +227,7 @@ struct WritingScreen: View {
     .background { GrainedGradient().ignoresSafeArea() }
     .background(Color.palette(\.surface), ignoresSafeAreaEdges: .all)
     .onReceive(keyboard(UIResponder.keyboardWillShowNotification)) { _ in
+      guard !typingElsewhere else { return }
       withAnimation(.easeOut(duration: 0.2)) { keyboardShown = true }
     }
     .onReceive(keyboard(UIResponder.keyboardWillHideNotification)) { _ in

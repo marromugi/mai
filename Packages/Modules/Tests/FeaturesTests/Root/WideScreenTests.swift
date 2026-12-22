@@ -53,8 +53,9 @@ struct WideScreenTests {
     #expect(element(labelled: "新しい文書", under: page.view) == nil)
   }
 
-  /// The button at the page's top opens the list, and a tap outside the list closes it.
-  @Test func theListOpensFromThePagesButtonAndClosesFromOutsideIt() async throws {
+  /// The button of the bar at the page's top opens the list, and a tap outside the list closes
+  /// it.
+  @Test func theListOpensFromTheBarsButtonAndClosesFromOutsideIt() async throws {
     let app = try App(writings: [newer, older])
     defer { app.remove() }
     let page = app.hosted(wide: true)
@@ -123,6 +124,30 @@ struct WideScreenTests {
     let settings = try #require(element(labelled: "設定", under: page.view))
     #expect(settings.accessibilityFrame.maxX <= 300 - 16)
     #expect(settings.accessibilityFrame.maxX > 200)
+  }
+
+  /// A keyboard that comes up while the list is open is the list's: the page under it keeps its
+  /// bottom row and shows no keyboard tools. One that comes up with the list closed is the page's.
+  @Test func aKeyboardForTheListLeavesThePageAsItIs() async throws {
+    let app = try App(writings: [newer, older])
+    defer { app.remove() }
+    let page = app.hosted(wide: true)
+    try await page.settle(within: busy) { !page.textViews.isEmpty }
+    defer {
+      NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil)
+    }
+    try await app.openTheList(in: page)
+    NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil)
+    #expect(try #require(element(labelled: "一覧を閉じる", under: page.view)).accessibilityActivate())
+    try await page.settle(within: busy) { element(labelled: "新しい文書", under: page.view) == nil }
+    try await Task.sleep(for: .milliseconds(300))
+    #expect(element(labelled: "キーボードを閉じる", under: page.view) == nil)
+
+    NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil)
+    try await page.settle(within: busy) {
+      element(labelled: "キーボードを閉じる", under: page.view) != nil
+    }
+    #expect(element(labelled: "キーボードを閉じる", under: page.view) != nil)
   }
 
   /// The panel's settings button opens the settings sheet.
@@ -452,8 +477,8 @@ private struct App {
     .environment(\.horizontalSizeClass, wide ? .regular : .compact)
   }
 
-  /// The app in a window the size of an iPad on its side when `wide`, of an iPhone otherwise;
-  /// the window keeps its size when the view shown in it changes width.
+  /// The app in a window the size of an iPad on its side, at a regular width when `wide` and a
+  /// compact one otherwise.
   func hosted(wide: Bool) -> HostedPage {
     HostedPage(view(wide: wide), size: CGSize(width: 1180, height: 820))
   }
