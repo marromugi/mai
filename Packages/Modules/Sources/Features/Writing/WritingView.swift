@@ -565,19 +565,10 @@ struct WritingPage: View {
         $0.setBodyObjects(text.recordings)
       }
     } top: {
-      let side = Self.unscaledTop
-      Button(action: leading.action) {
-        Image(systemName: leading.kind.symbol)
-          .font(.title3.weight(.medium))
-          .frame(width: side, height: side)
-          .contentShape(.circle)
-      }
-      .buttonStyle(.plain)
-      .glassEffect(.regular.interactive(), in: .circle)
-      .accessibilityLabel(leading.kind.label)
-      .padding(.leading, FloatingGlass.sidePadding(width: width, scale: scale))
-      .padding(.bottom, scale.space(.l))
-      .frame(maxWidth: .infinity, alignment: .leading)
+      PageMark(leading: leading)
+        .padding(.leading, FloatingGlass.sidePadding(width: width, scale: scale))
+        .padding(.bottom, scale.space(.l))
+        .frame(maxWidth: .infinity, alignment: .leading)
     } bottom: {
       let unplaced = Set(writing.loosePhotos)
       let loose = photos.filter { unplaced.contains($0.id) }
@@ -590,6 +581,24 @@ struct WritingPage: View {
       .background { PhotoOpener(photos: photos) }
       .padding(.bottom, scale.space(.xl))
     }
+  }
+}
+
+/// The round glass button at the page's top: `leading`'s symbol, and a tap does its action.
+struct PageMark: View {
+  let leading: LeadingButton
+
+  var body: some View {
+    let side = WritingPage.unscaledTop
+    Button(action: leading.action) {
+      Image(systemName: leading.kind.symbol)
+        .font(.title3.weight(.medium))
+        .frame(width: side, height: side)
+        .contentShape(.circle)
+    }
+    .buttonStyle(.plain)
+    .glassEffect(.regular.interactive(), in: .circle)
+    .accessibilityLabel(leading.kind.label)
   }
 }
 
