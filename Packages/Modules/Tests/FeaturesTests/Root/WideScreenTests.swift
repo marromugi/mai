@@ -373,6 +373,39 @@ struct WideScreenTests {
     #expect(try app.held().count == 2)
   }
 
+  /// Gone back from after a change of width, the page of a writing just started is there until
+  /// it has slid away; the writing is dropped then.
+  @Test func thePageOfAWritingJustStartedStaysWhileItSlidesAway() async throws {
+    let app = try App(writings: [newer, older])
+    defer { app.remove() }
+    let page = app.hosted(wide: true)
+    try await page.settle(within: busy) { !page.textViews.isEmpty }
+    try await app.openTheList(in: page)
+    #expect(try #require(element(labelled: "新しい文書", under: page.view)).accessibilityActivate())
+    try await page.settle(within: busy) { (try? app.title(in: page)) == "" }
+    page.show(app.view(wide: false))
+    try await page.settle(within: busy) {
+      page.child(UINavigationController.self)?.viewControllers.count == 2
+        && !page.textViews.isEmpty
+    }
+    let stack = try #require(page.child(UINavigationController.self))
+    try await page.settle(within: busy) { stack.transitionCoordinator == nil }
+    try await Task.sleep(for: .milliseconds(300))
+
+    stack.popViewController(animated: true)
+    var emptyWhileSliding = false
+    var slid = false
+    try await page.settle(within: busy) {
+      let sliding = stack.transitionCoordinator != nil
+      slid = slid || sliding
+      if sliding && page.textViews.isEmpty { emptyWhileSliding = true }
+      return !sliding && (try? app.held().count) == 2
+    }
+    #expect(slid)
+    #expect(!emptyWhileSliding)
+    #expect(try app.held().count == 2)
+  }
+
   /// From the page's own back button.
   @Test func goingBackFromAWritingJustStartedDropsIt() async throws {
     let app = try App(writings: [newer, older])

@@ -13,9 +13,7 @@ public struct RootView: View {
   /// Whether the list is open over the page on a wide screen.
   @State private var listOpen = false
   @Environment(\.horizontalSizeClass) private var sizeClass
-  /// The writing open as the width last changed: its page on the screen left went away without
-  /// leaving it, and it is left once the path no longer holds it.
-  @State private var carried: Writing.ID?
+  @State private var shown = PagesShown()
   /// The writing last started.
   @State private var started: StartedWriting?
   @State private var settings = WritingBodySettings()
@@ -87,11 +85,10 @@ public struct RootView: View {
       launchChecked = true
       await sync?.syncNow()
     }
-    .onChange(of: path) { _, open in
-      if let carried, !open.contains(carried) { library.dropIfUntouched(carried) }
+    .onChange(of: path) { was, open in
+      for id in was where !open.contains(id) && !shown.has(id) { library.dropIfUntouched(id) }
     }
     .onChange(of: isWide) { _, wide in
-      carried = path.last
       // Come from the list to a wide screen, the list stays open over the writing opened.
       listOpen = wide && path.isEmpty
       if wide { openTheLatest() }
@@ -169,11 +166,13 @@ public struct RootView: View {
     sizeClass == .regular
   }
 
-  /// Whether the page of the writing with `id`, now gone, left its writing. Not the page of the
-  /// writing carried across a change of width: it went with its screen, or goes before the path
-  /// says so, and the path says when that writing is left.
-  private func left(_ id: Writing.ID) -> Bool {
-    carried != id
+  /// Whether the writing with `id` is left now that its `page` is gone. A writing is left once
+  /// it has no page and the path no longer holds it, whichever comes last: a page goes with its
+  /// screen at a change of width while the writing stays open, and the stack takes a page away
+  /// before or after the path says so.
+  private func left(_ id: Writing.ID, page: UUID) -> Bool {
+    shown.remove(page, of: id)
+    return !path.contains(id) && !shown.has(id)
   }
 
   /// On a wide screen, puts the writing with `id` in place of the one open, and closes the list.
@@ -225,7 +224,7 @@ public struct RootView: View {
         return await add(image, to: id)
       },
       leading: leading,
-      left: { left(id) },
+      shown: { shown.add($0, of: id) }, left: { left(id, page: $0) },
       // A binding, read as the page is drawn: the stack keeps this closure from before a
       // writing started set it.
       started: $started)
@@ -293,9 +292,12 @@ struct OpenWriting: View {
   let edit: (Writing.ID, (inout Writing) -> Void) -> Void
   let photoTaken: (UIImage) async -> UUID?
   let leading: LeadingButton
+  /// Told this page, by a name of its own, once it is on screen.
+  var shown: (UUID) -> Void = { _ in }
   /// Asked once this page is gone: whether it left its writing, or the writing is open still.
-  var left: () -> Bool = { true }
+  var left: (UUID) -> Bool = { _ in true }
   var started: Binding<StartedWriting?> = .constant(nil)
+  @State private var page = UUID()
 
   var body: some View {
     if case .success(let writings) = library.writings,
@@ -317,12 +319,31 @@ struct OpenWriting: View {
       }
       // The page closing saves what was typed on it, or drops it if it was started and left
       // as it was, unless the writing is open still.
+      .onAppear { shown(page) }
       .onDisappear {
-        if left() { library.dropIfUntouched(id) }
+        if left(page) { library.dropIfUntouched(id) }
         Task { await library.saveNow() }
       }
       .edgeSwipeBack()
     }
+  }
+}
+
+/// The pages on screen, by the writing each shows. Not observed: no view is drawn from it.
+@MainActor
+final class PagesShown {
+  private var pages: [Writing.ID: Set<UUID>] = [:]
+
+  func add(_ page: UUID, of id: Writing.ID) {
+    pages[id, default: []].insert(page)
+  }
+
+  func remove(_ page: UUID, of id: Writing.ID) {
+    pages[id]?.remove(page)
+  }
+
+  func has(_ id: Writing.ID) -> Bool {
+    pages[id]?.isEmpty == false
   }
 }
 
