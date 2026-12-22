@@ -6,8 +6,9 @@ func element(labelled label: String, under root: NSObject) -> NSObject? {
   elements(under: root).first { $0.accessibilityLabel == label }
 }
 
+/// Every accessibility element and view under `root`, `root` included.
 @MainActor
-private func elements(under root: NSObject) -> [NSObject] {
+func elements(under root: NSObject) -> [NSObject] {
   var found: [NSObject] = []
   var pending = [root]
   while let next = pending.popLast(), found.count < 10_000 {
