@@ -44,6 +44,7 @@ struct StartedWritingTests {
         id: untitled.id, library: library,
         photos: WritingPhotos(store: PhotoStore(directory: try emptyDirectory())),
         setting: .constant(.standard), open: { _ in }, edit: { _, _ in }, photoTaken: { _ in nil },
+        leading: .standIn,
         started: .constant(started)))
     let editor = try #require(page.textViews.first as? PlaceholderTextView)
     #expect(editor.placeholder.text == (isStarted ? "2026年12月19日" : "タイトル"))
@@ -55,25 +56,4 @@ private func emptyDirectory() throws -> URL {
     path: "StartedWritingTests-\(UUID().uuidString)", directoryHint: .isDirectory)
   try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
   return directory
-}
-
-/// The accessibility element under `root` labelled `label`.
-@MainActor
-private func element(labelled label: String, under root: NSObject) -> NSObject? {
-  elements(under: root).first { $0.accessibilityLabel == label }
-}
-
-@MainActor
-private func elements(under root: NSObject) -> [NSObject] {
-  var found: [NSObject] = []
-  var pending = [root]
-  while let next = pending.popLast(), found.count < 10_000 {
-    found.append(next)
-    if let elements = next.accessibilityElements as? [NSObject] {
-      pending.append(contentsOf: elements)
-    } else if let view = next as? UIView {
-      pending.append(contentsOf: view.subviews)
-    }
-  }
-  return found
 }

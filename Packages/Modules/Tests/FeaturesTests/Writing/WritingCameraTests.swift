@@ -42,7 +42,7 @@ struct WritingCameraTests {
         photoTaken: { _ in
           written.photos.append(kept)
           return kept
-        }))
+        }, leading: .standIn))
     try await page.settle(within: 30) { !written.placedPhotos.isEmpty }
     #expect(written.body == "本文\(BodyRecording.character)")
     #expect(written.placedPhotos == [BodyPhoto(id: kept, location: 2)])
@@ -86,5 +86,5 @@ private func screen(
     photoTaken: {
       photoTaken($0)
       return nil
-    })
+    }, leading: .standIn)
 }

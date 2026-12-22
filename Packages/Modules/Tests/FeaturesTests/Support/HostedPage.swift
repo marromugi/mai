@@ -35,6 +35,11 @@ final class HostedPage {
     }
   }
 
+  /// The view's own root.
+  var view: UIView {
+    controller.view
+  }
+
   /// The window as it is drawn now.
   func image() -> UIImage {
     UIGraphicsImageRenderer(bounds: window.bounds).image { context in
