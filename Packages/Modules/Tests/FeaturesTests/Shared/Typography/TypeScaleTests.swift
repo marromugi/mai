@@ -19,7 +19,7 @@ struct TypeScaleTests {
     #expect(font.pointSize == TypeScale.standard.size(role))
   }
 
-  @Test(arguments: [1, 3, 25, 28, 60])
+  @Test(arguments: [1, 3, 25, 28, 40])
   func typeAreaFitsAWidthOfWholeCharactersExactly(_ columns: Int) {
     for size in [DynamicTypeSize.large, .xxLarge, .accessibility5] {
       let charSize = TypeScale(size, body: .standard).size(.body)

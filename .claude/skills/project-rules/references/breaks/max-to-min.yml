@@ -1,0 +1,5 @@
+id: max-to-min
+language: Swift
+rule:
+  pattern: max($A, $B)
+fix: min($A, $B)

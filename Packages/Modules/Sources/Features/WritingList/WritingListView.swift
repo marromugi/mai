@@ -103,7 +103,7 @@ private struct TopBar: View {
   }
 }
 
-/// A round glass button with a pencil at the trailing margin, above a bottom safe area `safeArea`
+/// A round glass button with a pencil at the trailing edge, above a bottom safe area `safeArea`
 /// high.
 private struct NewWritingButton: View {
   let width: CGFloat
