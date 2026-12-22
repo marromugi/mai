@@ -5,6 +5,10 @@ import SwiftUI
 struct LeadingButton {
   enum Kind {
     case back
+    /// Opens the list of writings over the page.
+    case openList
+    /// Closes the list of writings open over the page.
+    case closeList
   }
 
   let kind: Kind
@@ -16,6 +20,8 @@ extension LeadingButton.Kind {
   var symbol: String {
     switch self {
     case .back: "chevron.left"
+    case .openList: "list.bullet"
+    case .closeList: "xmark"
     }
   }
 
@@ -23,6 +29,8 @@ extension LeadingButton.Kind {
   var label: LocalizedStringKey {
     switch self {
     case .back: "戻る"
+    case .openList: "一覧を開く"
+    case .closeList: "一覧を閉じる"
     }
   }
 
@@ -30,6 +38,7 @@ extension LeadingButton.Kind {
   var barLabel: LocalizedStringKey {
     switch self {
     case .back: "閉じる"
+    case .openList, .closeList: label
     }
   }
 }
