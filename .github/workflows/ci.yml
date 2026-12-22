@@ -129,6 +129,10 @@ jobs:
         run: |
           test "$(grep -c 'TARGETED_DEVICE_FAMILY = "1,2";' Mai.xcodeproj/project.pbxproj)" -eq 6
           if grep -q 'UIRequiresFullScreen' Mai.xcodeproj/project.pbxproj project.yml App/Info.plist; then exit 1; fi
+      - name: Check the app keeps to one window
+        run: |
+          test "$(plutil -extract UIApplicationSceneManifest.UIApplicationSupportsMultipleScenes raw App/Info.plist)" = false
+          if grep -q 'UIApplicationSceneManifest_Generation' Mai.xcodeproj/project.pbxproj; then exit 1; fi
       - name: Check the iPhone stays upright and the iPad turns every way
         run: |
           test "$(grep -c 'INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;' Mai.xcodeproj/project.pbxproj)" -eq 3
