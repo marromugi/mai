@@ -406,6 +406,22 @@ struct WideScreenTests {
     #expect(try app.held().count == 2)
   }
 
+  /// A writing has a page for as long as one of the pages that showed it is still there.
+  @Test func aWritingHasAPageUntilItsLastIsGone() {
+    let shown = PagesShown()
+    let first = UUID()
+    let second = UUID()
+    #expect(!shown.has(newer.id))
+    shown.add(first, of: newer.id)
+    shown.add(second, of: newer.id)
+    shown.remove(first, of: newer.id)
+    #expect(shown.has(newer.id))
+    #expect(!shown.has(older.id))
+    shown.remove(second, of: newer.id)
+    shown.remove(second, of: newer.id)
+    #expect(!shown.has(newer.id))
+  }
+
   /// From the page's own back button.
   @Test func goingBackFromAWritingJustStartedDropsIt() async throws {
     let app = try App(writings: [newer, older])

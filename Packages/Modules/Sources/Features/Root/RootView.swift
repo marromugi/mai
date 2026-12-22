@@ -172,7 +172,7 @@ public struct RootView: View {
   /// before or after the path says so.
   private func left(_ id: Writing.ID, page: UUID) -> Bool {
     shown.remove(page, of: id)
-    return !path.contains(id) && !shown.has(id)
+    return !path.contains(id)
   }
 
   /// On a wide screen, puts the writing with `id` in place of the one open, and closes the list.
