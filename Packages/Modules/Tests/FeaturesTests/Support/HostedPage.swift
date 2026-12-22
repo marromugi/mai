@@ -1,13 +1,14 @@
 import SwiftUI
 import UIKit
 
-/// A view laid out in a 402 × 874 window.
+/// A view laid out in a window, 402 × 874 unless another size is given.
 @MainActor
 final class HostedPage {
   private let controller: UIHostingController<AnyView>
-  private let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+  private let window: UIWindow
 
-  init(_ view: some View) {
+  init(_ view: some View, size: CGSize = CGSize(width: 402, height: 874)) {
+    window = UIWindow(frame: CGRect(origin: .zero, size: size))
     controller = UIHostingController(rootView: AnyView(view))
     window.rootViewController = controller
     window.makeKeyAndVisible()

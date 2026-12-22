@@ -1,6 +1,12 @@
 import SwiftUI
 internal import Typesetting
 
+extension EnvironmentValues {
+  /// Whether a keyboard coming up is for what lies over the writing page in this subtree, not
+  /// for the page: the page then stays as it is with no keyboard.
+  @Entry var typingElsewhere = false
+}
+
 /// A writing's page: its title, body, and `photos` on the type area, under the `leading` button,
 /// over the bottom row. The title and body are always editable, each change handed to `edit`. The row's
 /// typesetting button enters the typesetting mode, and a tap or the bar's check leaves it; its camera takes a
@@ -82,6 +88,7 @@ struct WritingScreen: View {
   @AppStorage(StoredBodySetting.key) private var defaultSetting = StoredBodySetting.standard
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.recordings) private var recordings
+  @Environment(\.typingElsewhere) private var typingElsewhere
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
@@ -189,6 +196,7 @@ struct WritingScreen: View {
         }
         .animation(reduceMotion ? nil : .snappy, value: playing)
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { rowHeight = $0 }
+        .preference(key: BottomRowHeight.self, value: rowHeight)
       }
       // The keyboard comes up over the page, which the editor keeps the text clear of: resized under
       // it, the page would be cut short at once, above where the keyboard is still to come.
@@ -219,6 +227,7 @@ struct WritingScreen: View {
     .background { GrainedGradient().ignoresSafeArea() }
     .background(Color.palette(\.surface), ignoresSafeAreaEdges: .all)
     .onReceive(keyboard(UIResponder.keyboardWillShowNotification)) { _ in
+      guard !typingElsewhere else { return }
       withAnimation(.easeOut(duration: 0.2)) { keyboardShown = true }
     }
     .onReceive(keyboard(UIResponder.keyboardWillHideNotification)) { _ in
@@ -472,6 +481,7 @@ struct BottomRow: View {
               )
               .glassEffect(.regular, in: .capsule)
               .glassEffectID(GlassID.typesetting, in: glass)
+              .padding(.horizontal, FloatingGlass.barInset(width: width, scale: scale))
             }
         } else {
           HStack(spacing: 0) {
