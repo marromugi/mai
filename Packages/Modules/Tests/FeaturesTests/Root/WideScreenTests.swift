@@ -1,0 +1,359 @@
+import SnapshotTesting
+import SwiftUI
+import Testing
+import UIKit
+
+@testable import Features
+
+/// The app at a regular width: the last writing open on its page, the list over it as a panel.
+@MainActor
+struct WideScreenTests {
+  private let older = Writing(
+    title: "古い文書", body: "前に書いた", updated: Date(timeIntervalSince1970: 100))
+  private let newer = Writing(
+    title: "新しい文書の題", body: "古い文書の続き。", updated: Date(timeIntervalSince1970: 200))
+
+  @Test(arguments: [CGSize(width: 1180, height: 820), CGSize(width: 820, height: 1180)])
+  func listClosed(_ size: CGSize) {
+    assertWide(size, listOpen: false)
+  }
+
+  @Test(arguments: [CGSize(width: 1180, height: 820), CGSize(width: 820, height: 1180)])
+  func listOpen(_ size: CGSize) {
+    assertWide(size, listOpen: true)
+  }
+
+  /// The bar of the typesetting mode stops half a button past the line's ends.
+  @Test func typesettingBar() {
+    assertSnapshot(
+      of: BottomRow(
+        width: 1180, safeArea: 0, cameraAvailable: true, microphoneAvailable: true,
+        takePhoto: {}, record: {}, adjustTypesetting: {}, typesetting: true
+      )
+      .padding(.top, 24)
+      .frame(width: 1180)
+      .background(.gray),
+      as: .image(precision: 1, perceptualPrecision: 0.995, layout: .sizeThatFits))
+  }
+
+  /// Opened with no writing chosen, the page is the writing updated last, the list closed, and
+  /// nothing is pushed on a stack.
+  @Test func opensOnTheWritingUpdatedLast() async throws {
+    let app = try App(writings: [newer, older])
+    defer { app.remove() }
+    let page = app.hosted(wide: true)
+    try await page.settle(within: busy) { !page.textViews.isEmpty }
+
+    #expect(try app.title(in: page) == newer.title)
+    #expect(page.child(UINavigationController.self) == nil)
+    #expect(element(labelled: "新しい文書", under: page.view) == nil)
+  }
+
+  /// The button at the page's top opens the list, and a tap outside the list closes it.
+  @Test func theListOpensFromThePagesButtonAndClosesFromOutsideIt() async throws {
+    let app = try App(writings: [newer, older])
+    defer { app.remove() }
+    let page = app.hosted(wide: true)
+    try await page.settle(within: busy) { !page.textViews.isEmpty }
+
+    try await app.openTheList(in: page)
+    #expect(element(labelled: "設定", under: page.view) != nil)
+
+    #expect(try #require(element(labelled: "一覧を閉じる", under: page.view)).accessibilityActivate())
+    try await page.settle(within: busy) { element(labelled: "新しい文書", under: page.view) == nil }
+    #expect(element(labelled: "新しい文書", under: page.view) == nil)
+    #expect(try app.title(in: page) == newer.title)
+  }
+
+  /// The button the page is handed closes the list while it is open.
+  @Test func theButtonHandedToThePageClosesTheOpenList() {
+    var listOpen = true
+    var handed: LeadingButton?
+    let page = HostedPage(
+      WideScreen(
+        rows: [], open: nil, listOpen: Binding(get: { listOpen }, set: { listOpen = $0 }),
+        choose: { _ in }, create: {}, openSettings: {}
+      ) { leading -> Color in
+        handed = leading
+        return Color.clear
+      })
+    page.settle()
+    #expect(handed?.kind == .closeList)
+    handed?.action()
+    #expect(!listOpen)
+  }
+
+  /// A writing started from the list takes the page's place, offered the day as its title, and
+  /// the list closes. What was typed on the page left is saved then, without waiting for edits
+  /// to rest; a writing started and left as it was is dropped.
+  @Test func aWritingStartedTakesThePagesPlace() async throws {
+    let app = try App(writings: [newer, older])
+    defer { app.remove() }
+    let page = app.hosted(wide: true)
+    try await page.settle(within: busy) { !page.textViews.isEmpty }
+    try app.editor(in: page).insertText("書いた")
+    #expect(try app.stored(newer.id).body == newer.body)
+
+    try await app.openTheList(in: page)
+    let before = Date.now.dayTitle(in: .current)
+    #expect(try #require(element(labelled: "新しい文書", under: page.view)).accessibilityActivate())
+    try await page.settle(within: busy) {
+      (try? app.editor(in: page).placeholder.text) != "タイトル"
+        && (try? app.title(in: page)) == ""
+    }
+    let day = try #require(try app.editor(in: page).placeholder.text)
+    #expect([before, Date.now.dayTitle(in: .current)].contains(day))
+    #expect(element(labelled: "新しい文書", under: page.view) == nil)
+    try await page.settle(within: busy) { (try? app.stored(newer.id).text.contains("書いた")) == true }
+    #expect(try app.stored(newer.id).text.contains("書いた"))
+    #expect(try app.held().count == 3)
+
+    try await app.openTheList(in: page)
+    #expect(try #require(element(labelled: "新しい文書", under: page.view)).accessibilityActivate())
+    try await page.settle(within: busy) { element(labelled: "新しい文書", under: page.view) == nil }
+    try await page.settle(within: busy) { (try? app.held().count) == 3 }
+    #expect(try app.held().count == 3)
+  }
+
+  /// A link to another writing puts that writing in the page's place, as choosing its row does:
+  /// what was typed on the page left is saved, and the list is closed.
+  @Test func aLinkToAnotherWritingPutsItInThePagesPlace() async throws {
+    let app = try App(writings: [newer, older])
+    defer { app.remove() }
+    let page = app.hosted(wide: true)
+    try await page.settle(within: busy) { !page.textViews.isEmpty }
+    let editor = try app.editor(in: page)
+    try await page.settle(within: busy) { editor.accessibilityCustomActions?.isEmpty == false }
+    editor.insertText("書いた")
+    #expect(try app.stored(newer.id).body == newer.body)
+
+    let open = try #require(editor.accessibilityCustomActions?.first)
+    #expect(open.name == "「古い文書」を開く")
+    _ = open.actionHandler?(open)
+    try await page.settle(within: busy) { (try? app.title(in: page)) == older.title }
+    #expect(try app.title(in: page) == older.title)
+    #expect(page.child(UINavigationController.self) == nil)
+    try await page.settle(within: busy) { (try? app.stored(newer.id).text.contains("書いた")) == true }
+    #expect(try app.stored(newer.id).text.contains("書いた"))
+  }
+
+  /// Narrowed, the writing open is the page pushed over the list; widened again, it is the page
+  /// still, with the list closed. Text still being composed is kept through both.
+  @Test func theWritingOpenStaysThroughAChangeOfWidth() async throws {
+    let app = try App(writings: [newer, older], opening: [older.id])
+    defer { app.remove() }
+    let page = app.hosted(wide: true)
+    try await page.settle(within: busy) { !page.textViews.isEmpty }
+    #expect(try app.title(in: page) == older.title)
+    let wide = try app.editor(in: page)
+    wide.selectedRange = NSRange(location: (wide.text as NSString).length, length: 0)
+    wide.setMarkedText("へんかんちゅう", selectedRange: NSRange(location: 7, length: 0))
+    #expect(wide.markedTextRange != nil)
+
+    page.show(app.view(wide: false))
+    try await page.settle(within: busy) {
+      page.child(UINavigationController.self)?.viewControllers.count == 2
+        && (try? app.editor(in: page)).map { $0 !== wide } == true
+    }
+    #expect(page.child(UINavigationController.self)?.viewControllers.count == 2)
+    try await page.settle(within: busy) {
+      (try? app.editor(in: page).text.contains("へんかんちゅう")) == true
+    }
+    #expect(try app.title(in: page) == older.title)
+    #expect(try app.editor(in: page).text.contains("へんかんちゅう"))
+
+    page.show(app.view(wide: true))
+    try await page.settle(within: busy) {
+      page.child(UINavigationController.self) == nil && !page.textViews.isEmpty
+    }
+    #expect(page.child(UINavigationController.self) == nil)
+    #expect(try app.title(in: page) == older.title)
+    #expect(try app.editor(in: page).text.contains("へんかんちゅう"))
+    #expect(element(labelled: "新しい文書", under: page.view) == nil)
+  }
+
+  /// A writing started and not yet typed in is open still on the other side of a change of
+  /// width, not dropped as on leaving its page.
+  @Test func aWritingJustStartedStaysThroughAChangeOfWidth() async throws {
+    let app = try App(writings: [newer, older])
+    defer { app.remove() }
+    let page = app.hosted(wide: true)
+    try await page.settle(within: busy) { !page.textViews.isEmpty }
+    try await app.openTheList(in: page)
+    #expect(try #require(element(labelled: "新しい文書", under: page.view)).accessibilityActivate())
+    try await page.settle(within: busy) { (try? app.title(in: page)) == "" }
+    #expect(try app.held().count == 3)
+
+    page.show(app.view(wide: false))
+    try await page.settle(within: busy) {
+      page.child(UINavigationController.self)?.viewControllers.count == 2
+        && !page.textViews.isEmpty
+    }
+    // Past the turn the page left on.
+    try await Task.sleep(for: .milliseconds(300))
+    #expect(try app.held().count == 3)
+    #expect(try app.title(in: page) == "")
+  }
+
+  /// Widened while on the list, the page is the writing updated last, and the list stays open
+  /// over it.
+  @Test func widenedOnTheListTheListStaysOpen() async throws {
+    let app = try App(writings: [newer, older])
+    defer { app.remove() }
+    let page = app.hosted(wide: false)
+    try await page.settle(within: busy) { element(labelled: "新しい文書", under: page.view) != nil }
+    #expect(page.textViews.isEmpty)
+
+    page.show(app.view(wide: true))
+    try await page.settle(within: busy) {
+      page.child(UINavigationController.self) == nil && !page.textViews.isEmpty
+    }
+    #expect(try app.title(in: page) == newer.title)
+    try await page.settle(within: busy) { element(labelled: "新しい文書", under: page.view) != nil }
+    #expect(element(labelled: "新しい文書", under: page.view) != nil)
+  }
+
+  /// On a narrow screen, as before: a writing started and left as it was by going back is
+  /// dropped.
+  @Test func goingBackFromAWritingJustStartedDropsIt() async throws {
+    let app = try App(writings: [newer, older])
+    defer { app.remove() }
+    let page = app.hosted(wide: false)
+    try await page.settle(within: busy) { element(labelled: "新しい文書", under: page.view) != nil }
+    #expect(try #require(element(labelled: "新しい文書", under: page.view)).accessibilityActivate())
+    try await page.settle(within: busy) { !page.textViews.isEmpty }
+    #expect(try app.held().count == 3)
+
+    let stack = try #require(page.child(UINavigationController.self))
+    #expect(try #require(element(labelled: "戻る", under: page.view)).accessibilityActivate())
+    try await page.settle(within: busy) { stack.viewControllers.count == 1 }
+    try await page.settle(within: busy) { (try? app.held().count) == 2 }
+    #expect(try app.held().count == 2)
+  }
+
+  /// A page of sample text under the screen, the list over the first row's writing while
+  /// `listOpen`. A snapshot leaves the glass out.
+  private func assertWide(_ size: CGSize, listOpen: Bool, testName: String = #function) {
+    let suite = "WideScreenTests.\(testName)"
+    guard let store = UserDefaults(suiteName: suite) else {
+      preconditionFailure("The defaults suite \(suite) can't be opened.")
+    }
+    store.removePersistentDomain(forName: suite)
+    let rows = [
+      WritingRow(
+        id: UUID(sample: 1), title: "間合いの調整", characterCount: 1920,
+        updated: Date(timeIntervalSince1970: 300)),
+      WritingRow(
+        id: UUID(sample: 2), title: "ものすごく長すぎて入りきらない名前ですよものすごく長すぎて入りきらない名前ですよ",
+        characterCount: 12480, updated: Date(timeIntervalSince1970: 200)),
+      WritingRow(
+        id: UUID(sample: 3), title: "朝", characterCount: 312,
+        updated: Date(timeIntervalSince1970: 100)),
+    ]
+    assertSnapshot(
+      of: WideScreen(
+        rows: rows, open: rows[0].id, listOpen: .constant(listOpen), choose: { _ in },
+        create: {}, openSettings: {}
+      ) { leading in
+        WritingScreen(
+          writing: Writing(title: "間合いの調整", body: Writing.sampleBody), others: [],
+          open: { _ in }, edit: { _ in }, photos: [], setting: .constant(.standard),
+          typesetting: .constant(false), takingPhoto: .constant(false),
+          camera: .standIn(taking: nil), photoTaken: { _ in nil }, leading: leading)
+      }
+      .defaultAppStorage(store)
+      .frame(width: size.width, height: size.height)
+      .background(Color(.systemBackground)),
+      as: .image(precision: 1, perceptualPrecision: 0.995, layout: .sizeThatFits),
+      named: "\(Int(size.width))x\(Int(size.height))",
+      testName: testName)
+  }
+}
+
+/// The app over writings kept in a directory of its own, whose edits rest too long to be saved
+/// by resting: only leaving a page saves them.
+@MainActor
+private struct App {
+  private let directory: URL
+  private let store: FileWritingStore
+  private let library: WritingLibrary
+  private let path: [Writing.ID]
+
+  init(writings: [Writing], opening path: [Writing.ID] = []) throws {
+    directory = FileManager.default.temporaryDirectory.appending(
+      path: "WideScreenTests-\(UUID().uuidString)", directoryHint: .isDirectory)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    store = FileWritingStore(directory: directory)
+    for writing in writings {
+      try store.save(writing)
+    }
+    library = WritingLibrary(store: store, rest: .seconds(600))
+    self.path = path
+  }
+
+  func remove() {
+    try? FileManager.default.removeItem(at: directory)
+  }
+
+  /// The app at a regular width when `wide`, and a compact one otherwise.
+  func view(wide: Bool) -> some View {
+    RootView(
+      library: library, photoStore: PhotoStore(directory: directory.appending(path: "Photos")),
+      path: path
+    )
+    .environment(\.horizontalSizeClass, wide ? .regular : .compact)
+  }
+
+  /// The app in a window the size of an iPad on its side when `wide`, of an iPhone otherwise;
+  /// the window keeps its size when the view shown in it changes width.
+  func hosted(wide: Bool) -> HostedPage {
+    HostedPage(view(wide: wide), size: CGSize(width: 1180, height: 820))
+  }
+
+  func editor(in page: HostedPage) throws -> PlaceholderTextView {
+    try #require(page.textViews.first as? PlaceholderTextView)
+  }
+
+  /// The title on the page: the editor's first line.
+  func title(in page: HostedPage) throws -> String {
+    let text = try editor(in: page).text ?? ""
+    return String(text.prefix { $0 != "\n" })
+  }
+
+  /// Opens the list from the button of the bar that stands in for the title once it has scrolled
+  /// off: a test doesn't reach the elements of what the text view holds, the page's own button
+  /// among them.
+  func openTheList(in page: HostedPage) async throws {
+    let editor = try editor(in: page)
+    editor.resignFirstResponder()
+    try await page.settle(within: busy) {
+      // Again each time: the page laying out puts a short text back at its top.
+      editor.contentOffset.y = 200
+      return element(labelled: "一覧を開く", under: page.view) != nil
+    }
+    #expect(try #require(element(labelled: "一覧を開く", under: page.view)).accessibilityActivate())
+    try await page.settle(within: busy) { element(labelled: "新しい文書", under: page.view) != nil }
+    #expect(element(labelled: "新しい文書", under: page.view) != nil)
+  }
+
+  /// The writing with `id` as the store keeps it.
+  func stored(_ id: Writing.ID) throws -> Writing {
+    try #require(try store.all().first { $0.id == id })
+  }
+
+  /// Every writing the library holds, those started and not yet typed in included.
+  func held() throws -> [Writing] {
+    try #require(library.writings).get()
+  }
+}
+
+extension Writing {
+  /// The title and the body together.
+  fileprivate var text: String {
+    title + "\n" + body
+  }
+}
+
+/// How long a step is waited for: the main actor is shared with the snapshot tests running
+/// beside these, which can hold it for tens of seconds.
+private let busy: TimeInterval = 60

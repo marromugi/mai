@@ -16,6 +16,15 @@ nonisolated public enum WritingListPlacement: Hashable, Sendable {
     }
   }
 
+  /// The room beside the rows of a list `width` wide: the type area's margin on the page, and in
+  /// the panel as much as its bar's buttons keep.
+  @MainActor func rowMargin(width: CGFloat, scale: TypeScale) -> CGFloat {
+    switch self {
+    case .page: scale.typeArea(width: width).margin
+    case .panel: FloatingGlass.sidePadding(width: width, scale: scale)
+    }
+  }
+
   /// How many lines a row's title may take: as many as it needs on the page, one in the panel.
   var titleLineLimit: Int? {
     switch self {
@@ -179,8 +188,8 @@ private struct NewWritingButton: View {
   static let side: CGFloat = 56
 }
 
-/// The list in `order`, laid out across a screen or panel `width` wide: text on the type area's
-/// margins, rules past them. The row of the writing `placement` is over is set in bold and marked
+/// The list in `order`, laid out across a screen or panel `width` wide, its rows as far in as
+/// `placement` says. The row of the writing `placement` is over is set in bold and marked
 /// selected.
 struct WritingListPage: View {
   let rows: [WritingRow]
@@ -193,11 +202,11 @@ struct WritingListPage: View {
   @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
-    let area = scale.typeArea(width: width)
+    let margin = placement.rowMargin(width: width, scale: scale)
     let rule = Color.palette(\.label).opacity(0.2).frame(height: 1)
     table(rule: rule)
-      .frame(width: area.lineLength, alignment: .leading)
-      .padding(.horizontal, area.margin)
+      .frame(width: width - margin * 2, alignment: .leading)
+      .padding(.horizontal, margin)
       .padding(.top, scale.space(.s))
   }
 

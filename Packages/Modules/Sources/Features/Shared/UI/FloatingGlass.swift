@@ -12,6 +12,14 @@ enum FloatingGlass {
       scale.typeArea(width: width).uncappedMargin - TextButtonStyle.minimumSide / 2)
   }
 
+  /// How much further in than `sidePadding` each end of a bar across a screen `width` wide is
+  /// held, so the bar spreads no further than half a button past the ends of the type area's
+  /// line. Nothing until the line stops at its most columns.
+  static func barInset(width: CGFloat, scale: TypeScale) -> CGFloat {
+    let most = scale.typeArea(width: width).lineLength + TextButtonStyle.minimumSide
+    return max(0, (width - sidePadding(width: width, scale: scale) * 2 - most) / 2)
+  }
+
   /// The room below, from a bottom safe area `safeArea` high: 24 points off the screen's bottom,
   /// beside the home indicator, or a small space on a screen without one. Negative where that
   /// reaches into the safe area.

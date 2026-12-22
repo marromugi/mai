@@ -189,6 +189,7 @@ struct WritingScreen: View {
         }
         .animation(reduceMotion ? nil : .snappy, value: playing)
         .onGeometryChange(for: CGFloat.self, of: \.size.height) { rowHeight = $0 }
+        .preference(key: BottomRowHeight.self, value: rowHeight)
       }
       // The keyboard comes up over the page, which the editor keeps the text clear of: resized under
       // it, the page would be cut short at once, above where the keyboard is still to come.
@@ -472,6 +473,7 @@ struct BottomRow: View {
               )
               .glassEffect(.regular, in: .capsule)
               .glassEffectID(GlassID.typesetting, in: glass)
+              .padding(.horizontal, FloatingGlass.barInset(width: width, scale: scale))
             }
         } else {
           HStack(spacing: 0) {

@@ -49,7 +49,11 @@ struct PlaybackBar: View {
       .glassEffect(.regular, in: .capsule)
       .id(moved)
     }
-    .padding(.horizontal, FloatingGlass.sidePadding(width: width, scale: scale))
+    .padding(
+      .horizontal,
+      FloatingGlass.sidePadding(width: width, scale: scale)
+        + FloatingGlass.barInset(width: width, scale: scale)
+    )
     .task(id: id) { info = await recordings.store.info(id) }
   }
 

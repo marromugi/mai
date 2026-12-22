@@ -8,7 +8,11 @@ public struct RootView: View {
   /// Nil where there is no account to sync with.
   @State private var sync: WritingSync?
   @Environment(\.scenePhase) private var scenePhase
+  /// The writings open, the last one on top. A wide screen shows the last one alone.
   @State private var path: [Writing.ID] = []
+  /// Whether the list is open over the page on a wide screen.
+  @State private var listOpen = false
+  @Environment(\.horizontalSizeClass) private var sizeClass
   /// The writing last started from the list.
   @State private var started: StartedWriting?
   @State private var settings = WritingBodySettings()
@@ -39,13 +43,23 @@ public struct RootView: View {
     fonts: FontLibrary = FontLibrary(server: nil),
     account: AccountModel? = nil, path: [Writing.ID] = []
   ) {
+    self.init(
+      library: WritingLibrary(store: store), photoStore: photoStore,
+      recordingStore: recordingStore, fonts: fonts, account: account, path: path)
+  }
+
+  /// Opened on the writings in `path`, the last one on top, of those `library` holds.
+  init(
+    library: WritingLibrary, photoStore: PhotoStore, recordingStore: RecordingStore = .onDevice,
+    fonts: FontLibrary = FontLibrary(server: nil),
+    account: AccountModel? = nil, path: [Writing.ID] = []
+  ) {
     self.fonts = fonts
     self.account = account
     _photos = State(initialValue: WritingPhotos(store: photoStore))
     _recordings = State(
       initialValue: Recordings(
         store: recordingStore, microphone: .device, playback: RecordingPlayback()))
-    let library = WritingLibrary(store: store)
     _library = State(initialValue: library)
     _sync = State(
       initialValue: account.map { WritingSync(account: $0, library: library, photos: photoStore) })
@@ -53,22 +67,12 @@ public struct RootView: View {
   }
 
   public var body: some View {
-    NavigationStack(path: $path) {
-      whenRead { rows in
-        WritingListView(
-          rows: rows, open: { path.append($0.id) },
-          create: {
-            // Once: a second tap lands while the first page is still being pushed.
-            guard path.isEmpty else { return }
-            start()
-          },
-          openSettings: { showingSettings = true })
-      }
-      .edgeSwipeBack()
-      .navigationDestination(for: Writing.ID.self) { id in
-        GoingBack { back in
-          page(of: id, leading: LeadingButton(kind: .back, action: back)) { path.append($0.id) }
-        }
+    // A stack and not a group: what is put on it below stays through a change of width.
+    ZStack {
+      if isWide {
+        wide
+      } else {
+        stack
       }
     }
     .environment(\.recordings, recordings)
@@ -76,9 +80,15 @@ public struct RootView: View {
     .environment(\.fontFamilies, fontStack.stack.families(from: fonts.available))
     .task {
       library.load(seedingWhenEmpty: Writing.samples(now: opened, calendar: .current))
+      if isWide { openTheLatest() }
       await account?.checkAtLaunch()
       launchChecked = true
       await sync?.syncNow()
+    }
+    .onChange(of: isWide) { _, wide in
+      // Come from the list to a wide screen, the list stays open over the writing opened.
+      listOpen = wide && path.isEmpty
+      if wide { openTheLatest() }
     }
     .onChange(of: scenePhase) { _, phase in
       guard phase == .active else {
@@ -103,6 +113,71 @@ public struct RootView: View {
       Text(verbatim: unsaved.localizedDescription)
     }
     .colorTheme(theme)
+  }
+
+  /// The list, and the pages pushed over it: a narrow screen.
+  private var stack: some View {
+    NavigationStack(path: $path) {
+      whenRead { rows in
+        WritingListView(
+          rows: rows, open: { path.append($0.id) },
+          create: {
+            // Once: a second tap lands while the first page is still being pushed.
+            guard path.isEmpty else { return }
+            start()
+          },
+          openSettings: { showingSettings = true })
+      }
+      .edgeSwipeBack()
+      .navigationDestination(for: Writing.ID.self) { id in
+        GoingBack { back in
+          page(of: id, leading: LeadingButton(kind: .back, action: back)) { path.append($0.id) }
+        }
+      }
+    }
+  }
+
+  /// The last writing open on its page, and the list over it while `listOpen`: a wide screen.
+  private var wide: some View {
+    whenRead { rows in
+      if let id = path.last {
+        WideScreen(
+          rows: rows, open: id, listOpen: $listOpen,
+          choose: { show($0.id) },
+          create: {
+            // Once: the panel is closed from the first tap.
+            guard listOpen else { return }
+            start()
+            listOpen = false
+          },
+          openSettings: { showingSettings = true }
+        ) { leading in
+          page(of: id, leading: leading) { show($0.id) }
+            // A page of its own for each writing: the one left closes as a page gone back from.
+            .id(id)
+        }
+      }
+    }
+  }
+
+  private var isWide: Bool {
+    sizeClass == .regular
+  }
+
+  /// On a wide screen, puts the writing with `id` in place of the one open, and closes the list.
+  private func show(_ id: Writing.ID) {
+    path = [id]
+    listOpen = false
+  }
+
+  /// With no writing open, opens the one updated last, or starts one where there is none.
+  private func openTheLatest() {
+    guard path.isEmpty, case .success(let rows) = library.rows else { return }
+    if let latest = rows.max(by: { $0.updated < $1.updated }) {
+      path = [latest.id]
+    } else {
+      start()
+    }
   }
 
   /// `content` of the list's rows once the library has read them: nothing until then, and why
@@ -138,6 +213,7 @@ public struct RootView: View {
         return await add(image, to: id)
       },
       leading: leading,
+      isOpen: { path.contains(id) },
       // A binding, read as the page is drawn: the stack keeps this closure from before a
       // writing started set it.
       started: $started)
@@ -205,6 +281,8 @@ struct OpenWriting: View {
   let edit: (Writing.ID, (inout Writing) -> Void) -> Void
   let photoTaken: (UIImage) async -> UUID?
   let leading: LeadingButton
+  /// Whether the writing is open still, asked once this page is gone.
+  var isOpen: () -> Bool = { false }
   var started: Binding<StartedWriting?> = .constant(nil)
 
   var body: some View {
@@ -226,9 +304,9 @@ struct OpenWriting: View {
           dayTitle: started.wrappedValue.flatMap { $0.id == id ? $0.dayTitle : nil })
       }
       // The page closing saves what was typed on it, or drops it if it was started and left
-      // as it was.
+      // as it was. Gone with its screen at a change of width, the writing is open on the other.
       .onDisappear {
-        library.dropIfUntouched(id)
+        if !isOpen() { library.dropIfUntouched(id) }
         Task { await library.saveNow() }
       }
       .edgeSwipeBack()
