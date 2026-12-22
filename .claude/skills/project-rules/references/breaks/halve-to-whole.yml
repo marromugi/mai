@@ -1,0 +1,5 @@
+id: halve-to-whole
+language: Swift
+rule:
+  pattern: $A / 2
+fix: $A
