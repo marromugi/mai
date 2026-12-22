@@ -116,7 +116,8 @@ struct WideScreenTests {
   }
 
   /// A link to another writing puts that writing in the page's place, as choosing its row does:
-  /// what was typed on the page left is saved, and the list is closed.
+  /// what was typed on the page left is saved, and the list is closed. The list is open first,
+  /// as when a row is chosen: a test can't press a row, and both do the same.
   @Test func aLinkToAnotherWritingPutsItInThePagesPlace() async throws {
     let app = try App(writings: [newer, older])
     defer { app.remove() }
@@ -126,6 +127,7 @@ struct WideScreenTests {
     try await page.settle(within: busy) { editor.accessibilityCustomActions?.isEmpty == false }
     editor.insertText("書いた")
     #expect(try app.stored(newer.id).body == newer.body)
+    try await app.openTheList(in: page)
 
     let open = try #require(editor.accessibilityCustomActions?.first)
     #expect(open.name == "「古い文書」を開く")
@@ -133,6 +135,7 @@ struct WideScreenTests {
     try await page.settle(within: busy) { (try? app.title(in: page)) == older.title }
     #expect(try app.title(in: page) == older.title)
     #expect(page.child(UINavigationController.self) == nil)
+    #expect(element(labelled: "新しい文書", under: page.view) == nil)
     try await page.settle(within: busy) { (try? app.stored(newer.id).text.contains("書いた")) == true }
     #expect(try app.stored(newer.id).text.contains("書いた"))
   }
@@ -214,7 +217,25 @@ struct WideScreenTests {
   }
 
   /// On a narrow screen, as before: a writing started and left as it was by going back is
-  /// dropped.
+  /// dropped, however the stack pops its page: from the button, or by UIKit with or without
+  /// its animation.
+  @Test(arguments: [true, false])
+  func poppingAWritingJustStartedDropsIt(animated: Bool) async throws {
+    let app = try App(writings: [newer, older])
+    defer { app.remove() }
+    let page = app.hosted(wide: false)
+    try await page.settle(within: busy) { element(labelled: "新しい文書", under: page.view) != nil }
+    #expect(try #require(element(labelled: "新しい文書", under: page.view)).accessibilityActivate())
+    try await page.settle(within: busy) { !page.textViews.isEmpty }
+    #expect(try app.held().count == 3)
+
+    let stack = try #require(page.child(UINavigationController.self))
+    try await page.settle(within: busy) { stack.transitionCoordinator == nil }
+    stack.popViewController(animated: animated)
+    try await page.settle(within: busy) { (try? app.held().count) == 2 }
+    #expect(try app.held().count == 2)
+  }
+
   @Test func goingBackFromAWritingJustStartedDropsIt() async throws {
     let app = try App(writings: [newer, older])
     defer { app.remove() }

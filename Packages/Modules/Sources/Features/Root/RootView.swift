@@ -13,6 +13,9 @@ public struct RootView: View {
   /// Whether the list is open over the page on a wide screen.
   @State private var listOpen = false
   @Environment(\.horizontalSizeClass) private var sizeClass
+  /// The writing open as the width last changed, until another is opened or it is left: its
+  /// page on the screen left goes away without leaving it.
+  @State private var carried: Writing.ID?
   /// The writing last started from the list.
   @State private var started: StartedWriting?
   @State private var settings = WritingBodySettings()
@@ -85,7 +88,9 @@ public struct RootView: View {
       launchChecked = true
       await sync?.syncNow()
     }
+    .onChange(of: path) { carried = nil }
     .onChange(of: isWide) { _, wide in
+      carried = path.last
       // Come from the list to a wide screen, the list stays open over the writing opened.
       listOpen = wide && path.isEmpty
       if wide { openTheLatest() }
@@ -164,6 +169,12 @@ public struct RootView: View {
     sizeClass == .regular
   }
 
+  /// Whether the page of the writing with `id`, now gone, left its writing. Not when it went
+  /// with its screen at a change of width: the writing is open on the other.
+  private func left(_ id: Writing.ID) -> Bool {
+    !(carried == id && path.contains(id))
+  }
+
   /// On a wide screen, puts the writing with `id` in place of the one open, and closes the list.
   private func show(_ id: Writing.ID) {
     path = [id]
@@ -213,7 +224,7 @@ public struct RootView: View {
         return await add(image, to: id)
       },
       leading: leading,
-      isOpen: { path.contains(id) },
+      left: { left(id) },
       // A binding, read as the page is drawn: the stack keeps this closure from before a
       // writing started set it.
       started: $started)
@@ -281,8 +292,8 @@ struct OpenWriting: View {
   let edit: (Writing.ID, (inout Writing) -> Void) -> Void
   let photoTaken: (UIImage) async -> UUID?
   let leading: LeadingButton
-  /// Whether the writing is open still, asked once this page is gone.
-  var isOpen: () -> Bool = { false }
+  /// Asked once this page is gone: whether it left its writing, or the writing is open still.
+  var left: () -> Bool = { true }
   var started: Binding<StartedWriting?> = .constant(nil)
 
   var body: some View {
@@ -304,9 +315,9 @@ struct OpenWriting: View {
           dayTitle: started.wrappedValue.flatMap { $0.id == id ? $0.dayTitle : nil })
       }
       // The page closing saves what was typed on it, or drops it if it was started and left
-      // as it was. Gone with its screen at a change of width, the writing is open on the other.
+      // as it was, unless the writing is open still.
       .onDisappear {
-        if !isOpen() { library.dropIfUntouched(id) }
+        if left() { library.dropIfUntouched(id) }
         Task { await library.saveNow() }
       }
       .edgeSwipeBack()
