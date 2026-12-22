@@ -43,7 +43,7 @@ struct WritingPageTests {
         photos: [], setting: .constant(.standard),
         typesetting: .constant(false), takingPhoto: .constant(false),
         camera: .standIn(taking: nil),
-        photoTaken: { _ in nil }
+        photoTaken: { _ in nil }, leading: .standIn
       )
       .frame(width: 402, height: 874)
       .background(Color.palette(\.background))
@@ -51,6 +51,22 @@ struct WritingPageTests {
       .environment(\.colorScheme, theme.colorScheme ?? .light),
       as: .image(precision: 1, perceptualPrecision: 0.995, layout: .sizeThatFits),
       named: theme.rawValue)
+  }
+
+  /// The mark at the page's top, as each kind of button it is handed: a chevron to go back, a
+  /// list where the list opens over the page, and a cross while the list is open. On grey: a
+  /// snapshot leaves the glass out and draws what is on it.
+  @Test(arguments: [
+    (LeadingButton.Kind.back, "back"), (.openList, "openList"), (.closeList, "closeList"),
+  ])
+  func pageMark(_ kind: LeadingButton.Kind, named name: String) {
+    assertSnapshot(
+      of: PageMark(leading: LeadingButton(kind: kind, action: {}))
+        .padding(8)
+        .background(.gray)
+        .environment(\.colorScheme, .light),
+      as: .image(precision: 1, perceptualPrecision: 0.995, layout: .sizeThatFits),
+      named: name)
   }
 
   @Test func pageAtTheLargestSize() {
@@ -99,6 +115,14 @@ struct WritingPageTests {
 
   @Test func headerInDarkMode() {
     assertHeader("夜の机に向かう", .dark)
+  }
+
+  @Test func headerWithAButtonThatOpensTheList() {
+    assertHeader("夜の机に向かう", .light, leading: LeadingButton(kind: .openList, action: {}))
+  }
+
+  @Test func headerWithAButtonThatClosesTheList() {
+    assertHeader("夜の机に向かう", .light, leading: LeadingButton(kind: .closeList, action: {}))
   }
 
   /// The chevron and its twin grow with Dynamic Type and leave the title less room; the title
@@ -203,7 +227,7 @@ private func pageHeight(
 ) throws -> CGFloat {
   let page = HostedPage(
     WritingPage(
-      writing: Writing(title: title, body: body), photos: [], width: 402, back: {},
+      writing: Writing(title: title, body: body), photos: [], width: 402, leading: .standIn,
       titleCutOff: { _ in }
     )
     .drawingLineHeight(drawnLineHeight ?? CGFloat(setting.lineHeight))
@@ -217,6 +241,7 @@ private func assertHeader(
   _ title: String,
   _ colorScheme: ColorScheme,
   _ size: DynamicTypeSize = .large,
+  leading: LeadingButton = .standIn,
   fileID: StaticString = #fileID,
   file: StaticString = #filePath,
   testName: String = #function,
@@ -229,7 +254,7 @@ private func assertHeader(
       Text(body: Writing.sampleBody)
         .textStyle(.body)
         .padding(.horizontal, margin)
-      WritingHeader(title: title, width: 402, close: {})
+      WritingHeader(title: title, width: 402, leading: leading)
     }
     .frame(width: 402, height: 200, alignment: .top)
     .clipped()
@@ -336,7 +361,7 @@ private func assertPage(
       photos: [], setting: .constant(body),
       typesetting: .constant(typesetting), takingPhoto: .constant(false),
       camera: camera,
-      photoTaken: { _ in nil }
+      photoTaken: { _ in nil }, leading: .standIn
     )
     .frame(width: 402, height: 874)
     .background(Color(.systemBackground))

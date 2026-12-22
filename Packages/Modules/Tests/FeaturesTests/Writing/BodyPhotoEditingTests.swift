@@ -225,6 +225,6 @@ private final class Edited {
   var page: some View {
     WritingPage(
       writing: writing, edit: { $0(&self.writing) }, photos: [], width: 402,
-      editor: handle, back: {}, titleCutOff: { _ in })
+      editor: handle, leading: .standIn, titleCutOff: { _ in })
   }
 }

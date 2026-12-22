@@ -1,8 +1,8 @@
 import SwiftUI
 internal import Typesetting
 
-/// A writing's page: its title, body, and `photos` on the type area, under a back mark, over the
-/// bottom row. The title and body are always editable, each change handed to `edit`. The row's
+/// A writing's page: its title, body, and `photos` on the type area, under the `leading` button,
+/// over the bottom row. The title and body are always editable, each change handed to `edit`. The row's
 /// typesetting button enters the typesetting mode, and a tap or the bar's check leaves it; its camera takes a
 /// photo with `camera` and hands it to `photoTaken`, and its microphone makes a recording with the
 /// environment's `recordings` and puts it in the body. Where one of `others`' titles appears in the
@@ -18,6 +18,7 @@ struct WritingView: View {
   @Binding var setting: BodySetting
   let camera: Camera
   let photoTaken: (UIImage) async -> UUID?
+  let leading: LeadingButton
   var startsTyping = false
   var dayTitle: String?
   @State private var typesetting = false
@@ -27,7 +28,7 @@ struct WritingView: View {
     WritingScreen(
       writing: writing, others: others, open: open, edit: edit, photos: photos,
       setting: $setting, typesetting: $typesetting,
-      takingPhoto: $takingPhoto, camera: camera, photoTaken: photoTaken,
+      takingPhoto: $takingPhoto, camera: camera, photoTaken: photoTaken, leading: leading,
       startsTyping: startsTyping, dayTitle: dayTitle)
   }
 }
@@ -55,6 +56,7 @@ struct WritingScreen: View {
   @Binding var takingPhoto: Bool
   let camera: Camera
   let photoTaken: (UIImage) async -> UUID?
+  let leading: LeadingButton
   var startsTyping = false
   var dayTitle: String?
   @State private var titleCutOff: CGFloat = 0
@@ -78,7 +80,6 @@ struct WritingScreen: View {
   /// Whether the page is faded out, while a drag's size is set.
   @State private var pageFaded = false
   @AppStorage(StoredBodySetting.key) private var defaultSetting = StoredBodySetting.standard
-  @Environment(\.dismiss) private var dismiss
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.recordings) private var recordings
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -88,7 +89,7 @@ struct WritingScreen: View {
       WritingPage(
         writing: writing, found: found, edit: edit, photos: photos,
         width: proxy.size.width, scrolls: !typesetting, editor: editor, dayTitle: dayTitle,
-        back: { dismiss() }, titleCutOff: { titleCutOff = $0 }, topCutOff: { topCutOff = $0 }
+        leading: leading, titleCutOff: { titleCutOff = $0 }, topCutOff: { topCutOff = $0 }
       )
       // Drawn at the drag's size from the page's own top, under the status bar, keeping in place
       // the line that setting the size keeps, and the lines' starts.
@@ -129,8 +130,7 @@ struct WritingScreen: View {
         if titleCutOff > 0 || keyboardShown {
           let usable = !keyboardShown && titleCutOff == 1
           WritingHeader(
-            title: writing.title, width: proxy.size.width, away: keyboardShown,
-            close: { dismiss() }
+            title: writing.title, width: proxy.size.width, away: keyboardShown, leading: leading
           )
           // Faded as one picture: the bar and the status bar's background overlap.
           .compositingGroup()
@@ -524,8 +524,8 @@ private struct GlassIconButton: View {
   }
 }
 
-/// The page laid out across a screen `width` wide, scrolling while `scrolls`: the back mark, then
-/// the title, the body with the mentions `found` in it linked, and the photos placed nowhere in
+/// The page laid out across a screen `width` wide, scrolling while `scrolls`: the `leading` button,
+/// here called the back mark, then the title, the body with the mentions `found` in it linked, and the photos placed nowhere in
 /// the body after its last paragraph, as a row of prints, on the type area, with a fade's height
 /// of room below them at the page's end, where the caret stops too. The title and body are one editor, and each change goes to `edit`. `titleCutOff`
 /// hears how much of the title has scrolled above the page's top, from 0 to 1, and `topCutOff` how
@@ -543,7 +543,7 @@ struct WritingPage: View {
   var scrolls = true
   var editor: EditorHandle?
   var dayTitle: String?
-  let back: () -> Void
+  let leading: LeadingButton
   let titleCutOff: (CGFloat) -> Void
   var topCutOff: (CGFloat) -> Void = { _ in }
   @EnvironmentTypeScale private var scale
@@ -565,19 +565,10 @@ struct WritingPage: View {
         $0.setBodyObjects(text.recordings)
       }
     } top: {
-      let side = Self.unscaledTop
-      Button(action: back) {
-        Image(systemName: "chevron.left")
-          .font(.title3.weight(.medium))
-          .frame(width: side, height: side)
-          .contentShape(.circle)
-      }
-      .buttonStyle(.plain)
-      .glassEffect(.regular.interactive(), in: .circle)
-      .accessibilityLabel("戻る")
-      .padding(.leading, FloatingGlass.sidePadding(width: width, scale: scale))
-      .padding(.bottom, scale.space(.l))
-      .frame(maxWidth: .infinity, alignment: .leading)
+      PageMark(leading: leading)
+        .padding(.leading, FloatingGlass.sidePadding(width: width, scale: scale))
+        .padding(.bottom, scale.space(.l))
+        .frame(maxWidth: .infinity, alignment: .leading)
     } bottom: {
       let unplaced = Set(writing.loosePhotos)
       let loose = photos.filter { unplaced.contains($0.id) }
@@ -593,16 +584,35 @@ struct WritingPage: View {
   }
 }
 
-/// The bar at the top once the title scrolls off: a close chevron by the screen's edge and the title
-/// centred on one line, stepped down the size series to fit, over a fade the body passes under. The
-/// title grows with neither Dynamic Type nor the body setting past its size at the standard scale.
-/// When `away`, the bar is slid up under the status bar with its chevron and title faded out,
+/// The round glass button at the page's top: `leading`'s symbol, and a tap does its action.
+struct PageMark: View {
+  let leading: LeadingButton
+
+  var body: some View {
+    let side = WritingPage.unscaledTop
+    Button(action: leading.action) {
+      Image(systemName: leading.kind.symbol)
+        .font(.title3.weight(.medium))
+        .frame(width: side, height: side)
+        .contentShape(.circle)
+    }
+    .buttonStyle(.plain)
+    .glassEffect(.regular.interactive(), in: .circle)
+    .accessibilityLabel(leading.kind.label)
+  }
+}
+
+/// The bar at the top once the title scrolls off: the `leading` button by the screen's edge and the
+/// title centred on one line, stepped down the size series to fit, over a fade the body passes
+/// under. The title grows with neither Dynamic Type nor the body setting past its size at the
+/// standard scale.
+/// When `away`, the bar is slid up under the status bar with its button and title faded out,
 /// leaving its fade right below it.
 struct WritingHeader: View {
   let title: String
   let width: CGFloat
   var away = false
-  let close: () -> Void
+  let leading: LeadingButton
   @State private var barHeight: CGFloat = 0
   @EnvironmentTypeScale private var scale
   @Environment(\.fontFamilies) private var families
@@ -631,31 +641,31 @@ struct WritingHeader: View {
     }
   }
 
-  /// The room beside the bar's buttons: the chevron centred on the margin line of a type area with
+  /// The room beside the bar's buttons: the button centred on the margin line of a type area with
   /// no cap on its columns, as the page's back mark is, unless that would push it past the screen's
   /// edge.
   static func sidePadding(width: CGFloat, scale: TypeScale) -> CGFloat {
     max(0, scale.typeArea(width: width).uncappedMargin - TextButtonStyle.minimumSide / 2)
   }
 
-  /// The close button, the title at `step`'s size, and the button's hidden twin, which gives the
+  /// The leading button, the title at `step`'s size, and the button's hidden twin, which gives the
   /// trailing side the same space and keeps the title centred.
   private func centred(at step: TextRole) -> some View {
     HStack(spacing: scale.space(.s)) {
-      closeButton
+      leadingButton
       titleText(at: step).frame(maxWidth: .infinity)
-      closeButton.hidden()
+      leadingButton.hidden()
     }
   }
 
-  private var closeButton: some View {
-    Button(action: close) {
-      Image(systemName: "chevron.left")
+  private var leadingButton: some View {
+    Button(action: leading.action) {
+      Image(systemName: leading.kind.symbol)
         .fontWeight(.semibold)
         .foregroundStyle(.secondary)
     }
     .buttonStyle(.text)
-    .accessibilityLabel("閉じる")
+    .accessibilityLabel(leading.kind.barLabel)
   }
 
   /// The title on one line in the title's bold, at `step`'s size.
@@ -731,6 +741,7 @@ extension OpenURLAction {
     WritingView(
       writing: Writing(title: "間合いの調整", body: Writing.sampleBody), others: [],
       open: { _ in }, edit: { _ in }, photos: [],
-      setting: $setting, camera: .device, photoTaken: { _ in nil })
+      setting: $setting, camera: .device, photoTaken: { _ in nil },
+      leading: LeadingButton(kind: .back, action: {}))
   }
 }

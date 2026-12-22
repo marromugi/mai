@@ -14,9 +14,6 @@ final class HostedPage {
     settle()
   }
 
-  /// The view everything shown is under.
-  var view: UIView { controller.view }
-
   /// Replaces the view in place, as a state change would, and lays it out again.
   func show(_ view: some View) {
     controller.rootView = AnyView(view)
@@ -36,6 +33,11 @@ final class HostedPage {
     while !done(), Date() < deadline {
       try await Task.sleep(for: .milliseconds(50))
     }
+  }
+
+  /// The view's own root.
+  var view: UIView {
+    controller.view
   }
 
   /// The window as it is drawn now.

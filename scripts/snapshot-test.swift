@@ -93,6 +93,12 @@ FileManager.default.changeCurrentDirectoryPath(package.path)
 let device = simulator()
 // xcodebuild shuts down a simulator it boots itself when the tests end; one booted here stays up.
 _ = capture(["simctl", "bootstatus", device, "-b"])
+// SwiftUI gives a view its accessibility elements only while accessibility is on in the simulator;
+// the tests find buttons by them.
+_ = capture([
+  "simctl", "spawn", device, "defaults", "write", "com.apple.Accessibility", "AccessibilityEnabled",
+  "-bool", "YES",
+])
 let status = stream(
   [
     "xcodebuild", "test", "-scheme", "Modules", "-destination", "id=\(device)", "-quiet",

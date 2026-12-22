@@ -6,6 +6,7 @@ func element(labelled label: String, under root: NSObject) -> NSObject? {
   elements(under: root).first { $0.accessibilityLabel == label }
 }
 
+/// Every accessibility element and view under `root`, `root` included.
 @MainActor
 func elements(under root: NSObject) -> [NSObject] {
   var found: [NSObject] = []
@@ -14,7 +15,9 @@ func elements(under root: NSObject) -> [NSObject] {
     found.append(next)
     if let elements = next.accessibilityElements as? [NSObject] {
       pending.append(contentsOf: elements)
-    } else if let view = next as? UIView {
+    }
+    // Its subviews too: a text view's own elements leave out the views it holds.
+    if let view = next as? UIView {
       pending.append(contentsOf: view.subviews)
     }
   }

@@ -352,6 +352,6 @@ private final class Edited {
   func page(_ handle: EditorHandle) -> some View {
     WritingPage(
       writing: writing, edit: { $0(&self.writing) }, photos: [], width: 402, editor: handle,
-      back: {}, titleCutOff: { _ in })
+      leading: .standIn, titleCutOff: { _ in })
   }
 }
