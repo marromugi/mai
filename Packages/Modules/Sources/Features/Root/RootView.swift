@@ -54,44 +54,20 @@ public struct RootView: View {
 
   public var body: some View {
     NavigationStack(path: $path) {
-      Group {
-        switch library.rows {
-        case nil:
-          Color.clear
-        case .failure(let error):
-          ContentUnavailableView(
-            "文書を読み込めませんでした", systemImage: "exclamationmark.triangle",
-            description: Text(verbatim: error.localizedDescription))
-        case .success(let rows):
-          WritingListView(
-            rows: rows, open: { path.append($0.id) },
-            create: {
-              // Once: a second tap lands while the first page is still being pushed.
-              let now = Date.now
-              guard path.isEmpty, let id = library.start(at: now) else { return }
-              started = StartedWriting(id: id, dayTitle: now.dayTitle(in: .current))
-              path.append(id)
-            },
-            openSettings: { showingSettings = true })
-        }
+      whenRead { rows in
+        WritingListView(
+          rows: rows, open: { path.append($0.id) },
+          create: {
+            // Once: a second tap lands while the first page is still being pushed.
+            guard path.isEmpty else { return }
+            start()
+          },
+          openSettings: { showingSettings = true })
       }
-      .background(Color.palette(\.background), ignoresSafeAreaEdges: .all)
       .edgeSwipeBack()
       .navigationDestination(for: Writing.ID.self) { id in
         GoingBack { back in
-          OpenWriting(
-            id: id, library: library, photos: photos,
-            setting: $settings[id, default: defaultSetting.setting],
-            open: { path.append($0.id) }, edit: edit,
-            photoTaken: { image in
-              // Kept from now, so leaving before the photo is stored doesn't drop the writing.
-              library.keep(id)
-              return await add(image, to: id)
-            },
-            leading: LeadingButton(kind: .back, action: back),
-            // A binding, read as the page is drawn: the stack keeps this closure from before
-            // `create` set it.
-            started: $started)
+          page(of: id, leading: LeadingButton(kind: .back, action: back)) { path.append($0.id) }
         }
       }
     }
@@ -127,6 +103,52 @@ public struct RootView: View {
       Text(verbatim: unsaved.localizedDescription)
     }
     .colorTheme(theme)
+  }
+
+  /// `content` of the list's rows once the library has read them: nothing until then, and why
+  /// where it couldn't.
+  private func whenRead(@ViewBuilder _ content: ([WritingRow]) -> some View) -> some View {
+    Group {
+      switch library.rows {
+      case nil:
+        Color.clear
+      case .failure(let error):
+        ContentUnavailableView(
+          "文書を読み込めませんでした", systemImage: "exclamationmark.triangle",
+          description: Text(verbatim: error.localizedDescription))
+      case .success(let rows):
+        content(rows)
+      }
+    }
+    .background(Color.palette(\.background), ignoresSafeAreaEdges: .all)
+  }
+
+  /// The page of the writing with `id` under the `leading` button, where a tap on a link to
+  /// another writing calls `open` with it.
+  private func page(
+    of id: Writing.ID, leading: LeadingButton, open: @escaping (Writing) -> Void
+  ) -> some View {
+    OpenWriting(
+      id: id, library: library, photos: photos,
+      setting: $settings[id, default: defaultSetting.setting],
+      open: open, edit: edit,
+      photoTaken: { image in
+        // Kept from now, so leaving before the photo is stored doesn't drop the writing.
+        library.keep(id)
+        return await add(image, to: id)
+      },
+      leading: leading,
+      // A binding, read as the page is drawn: the stack keeps this closure from before a
+      // writing started set it.
+      started: $started)
+  }
+
+  /// Starts a writing and opens its page alone, offered the day as its title.
+  private func start() {
+    let now = Date.now
+    guard let id = library.start(at: now) else { return }
+    started = StartedWriting(id: id, dayTitle: now.dayTitle(in: .current))
+    path = [id]
   }
 
   /// The photo that wasn't kept, or else the edits the library couldn't save.
