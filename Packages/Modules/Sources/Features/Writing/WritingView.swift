@@ -381,7 +381,7 @@ private struct CloseKeyboardButton: View {
 }
 
 /// The camera and the microphone on one glass capsule over the keyboard's top, at the
-/// leading margin of a screen `width` wide.
+/// leading edge of a screen `width` wide.
 private struct KeyboardTools: View {
   let width: CGFloat
   let cameraAvailable: Bool
@@ -433,7 +433,7 @@ private struct KeyboardFade: View {
   }
 }
 
-/// The camera and the microphone on one glass capsule at the leading margin, and the typesetting
+/// The camera and the microphone on one glass capsule at the leading edge, and the typesetting
 /// button on a glass circle at the trailing one, floating over the page above a bottom safe area
 /// `safeArea` high. The camera and the microphone are dimmed where there is none. While
 /// `typesetting`, the typesetting button's glass grows into the typesetting bar, with `moving`
@@ -593,7 +593,7 @@ struct WritingPage: View {
   }
 }
 
-/// The bar at the top once the title scrolls off: a close chevron on the margin and the title
+/// The bar at the top once the title scrolls off: a close chevron by the screen's edge and the title
 /// centred on one line, stepped down the size series to fit, over a fade the body passes under. The
 /// title grows with neither Dynamic Type nor the body setting past its size at the standard scale.
 /// When `away`, the bar is slid up under the status bar with its chevron and title faded out,

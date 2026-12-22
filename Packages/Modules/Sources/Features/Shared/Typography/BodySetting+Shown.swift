@@ -14,8 +14,8 @@ extension BodySetting {
     }
   }
 
-  /// The size as `shown(.base)` reads it, and how many characters a line `width` wide holds at
-  /// it at the Dynamic Type `size`.
+  /// The size as `shown(.base)` reads it, and how many characters the type area of a screen `width`
+  /// wide sets on a line at it at the Dynamic Type `size`.
   func shownSize(across width: CGFloat, at size: DynamicTypeSize) -> String {
     let columns = TypeScale(size, body: self).typeArea(width: width).columns
     return "\(shown(.base)) · \(columns)字"

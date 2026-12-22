@@ -75,7 +75,8 @@ struct TypeScaleTests {
   }
 
   @Test(arguments: [
-    (820.0, 125.556, 26.0),
+    (669.0, 50.056, 21.611),
+    (820, 125.556, 26.0),
     (1180, 305.556, 21.111),
   ])
   func typeAreaStopsAtTheMostColumnsOnAWideWidth(
@@ -117,8 +118,10 @@ struct TypeScaleTests {
     }
   }
 
-  /// 440 points is the widest iPhone held upright.
-  @Test func typeAreaOfTheSmallestCharactersIsUnderTheMostColumnsOnAnIPhone() throws {
+  /// 440 points is the widest iPhone that doesn't unfold, held upright.
+  @Test func typeAreaOfTheSmallestCharactersIsUnderTheMostColumnsOnAnIPhoneThatDoesNotUnfold()
+    throws
+  {
     let smallest = try #require(BodySetting(base: 12, lineHeight: 28, tracking: -50))
     let area = TypeScale(factor: 1, body: smallest).typeArea(width: 440)
     #expect(area.columns == 39)
